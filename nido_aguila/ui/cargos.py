@@ -537,7 +537,7 @@ class PaginaCargos(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Cargos", "Mensualidades, inscripciones, cargos extra, becas y saldos iniciales.", "cargos")
+        encabezado(caja, "Mensualidades y cargos", "Mensualidades, inscripciones, cargos extra, becas y saldos iniciales.", "cargos")
         self.pestanas = QTabWidget()
         self.generar = PestanaGenerar(con, sesion)
         self.cuenta = PestanaCuenta(con, sesion)

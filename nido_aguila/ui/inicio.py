@@ -15,7 +15,7 @@ from nido_aguila.servicios.jugadores import buscar_jugadores, telefono_texto
 from nido_aguila.servicios.tiempo import MESES, fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.avisos import DialogoAviso
-from nido_aguila.ui.comun import Navegador, aviso, boton, celda, dato_seleccionado, etiqueta, tabla
+from nido_aguila.ui.comun import Navegador, aviso, boton, boton_ayuda, celda, dato_seleccionado, etiqueta, tabla
 from nido_aguila.ui.estilos import NARANJA, ROJO
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -125,6 +125,7 @@ class PaginaInicio(QWidget):
         self.fecha = etiqueta("", "subtitulo")
         self.fecha.setWordWrap(False)
         fila.addWidget(self.fecha)
+        fila.addWidget(boton_ayuda("inicio"))
         caja.addLayout(fila)
 
         # Aviso: faltan mensualidades del mes por generar
@@ -138,6 +139,17 @@ class PaginaInicio(QWidget):
         fila.addWidget(self.aviso_texto, 1)
         fila.addWidget(generar)
         caja.addWidget(self.aviso)
+        # Aviso: jugadores dados de baja que todavía deben
+        self.aviso_bajas = QFrame()
+        self.aviso_bajas.setObjectName("avisoInicio")
+        fila = QHBoxLayout(self.aviso_bajas)
+        fila.setContentsMargins(16, 10, 12, 10)
+        self.aviso_bajas_texto = etiqueta("")
+        ver_bajas = boton("Ver bajas")
+        ver_bajas.clicked.connect(lambda: self.nav.ver_bajas())
+        fila.addWidget(self.aviso_bajas_texto, 1)
+        fila.addWidget(ver_bajas)
+        caja.addWidget(self.aviso_bajas)
         # Aviso: utilería por debajo del mínimo
         self.aviso_utileria = QFrame()
         self.aviso_utileria.setObjectName("avisoInicio")
@@ -229,6 +241,7 @@ class PaginaInicio(QWidget):
 
     def cargar(self) -> None:
         al = hoy()
+        cg.aplicar_recargos(self.con, self.sesion, al)       # antes de sumar: ya cuentan en lo vencido
         mes = MESES[al.month - 1]
         self.fecha.setText(f"{DIAS[al.weekday()].capitalize()} {al.day} de {mes} de {al.year}")
         t = resumen.tarjetas(self.con, al)
@@ -239,6 +252,12 @@ class PaginaInicio(QWidget):
         texto_respaldo = respaldo.aviso_usb(self.con, al) if self.sesion.es_admin else ""
         self.aviso_respaldo.setVisible(bool(texto_respaldo))
         self.aviso_respaldo_texto.setText(texto_respaldo)
+        bajas = resumen.bajas_con_adeudo(self.con)
+        self.aviso_bajas.setVisible(bool(bajas))
+        self.aviso_bajas_texto.setText(
+            f"{len(bajas)} jugador{'es dados' if len(bajas) != 1 else ' dado'} de baja todavía "
+            f"debe{'n' if len(bajas) != 1 else ''} {formato(sum(b.saldo for b in bajas))}: "
+            + ", ".join(f"{b.jugador} ({formato(b.saldo)})" for b in bajas[:3]) + (" y más" if len(bajas) > 3 else ""))
         bajos = inventario.bajo_minimo(self.con)
         self.aviso_utileria.setVisible(bool(bajos))
         self.aviso_utileria_texto.setText("Utilería por debajo del mínimo: " + ", ".join(

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 from nido_aguila.datos.conexion import abrir  # noqa: E402
 from nido_aguila.servicios import ajustes, ficha_medica, usuarios  # noqa: E402
 from nido_aguila.servicios import cargos as cg  # noqa: E402
-from nido_aguila.servicios import actualizador, avisos, cobros, respaldo, uniformes  # noqa: E402
+from nido_aguila.servicios import actualizador, avisos, cobros, documentos, respaldo, uniformes  # noqa: E402
 from nido_aguila.servicios import inventario as inv  # noqa: E402
 from nido_aguila.servicios import jugadores as jug  # noqa: E402
 from nido_aguila.servicios.privacidad import html_aviso  # noqa: E402
@@ -70,9 +70,14 @@ def main() -> None:
     guardar(v, salida, "03_inicio")
     v.ir("ajustes")
     pagina = v.paginas.currentWidget()
-    for i, nombre in enumerate(["general", "categorias", "hermanos", "conceptos", "usuarios"]):
+    c2015 = next(c.id for c in ajustes.listar_categorias(con) if c.nombre == "2015")
+    assert c2015 is not None
+    ajustes.guardar_grupo(con, admin, ajustes.Grupo(None, c2015, "A", "Ramiro Soto", "Lunes y miércoles, 5 pm"))
+    ajustes.guardar_grupo(con, admin, ajustes.Grupo(None, c2015, "B", "Laura Díaz", "Martes y jueves, 5 pm"))
+    for i, nombre in enumerate(["general", "categorias", "grupos", "recargos", "hermanos", "conceptos", "documentos",
+                                "usuarios"]):
         pagina.pestanas.setCurrentIndex(i)  # type: ignore[attr-defined]
-        guardar(v, salida, f"{4 + i:02d}_ajustes_{nombre}")
+        guardar(v, salida, f"04_ajustes_{i}_{nombre}")
     guardar(DialogoCategoria(v, con, admin, ajustes.listar_categorias(con)[5]), salida, "09_editar_categoria")
 
     familias(con, admin)
@@ -87,7 +92,7 @@ def main() -> None:
     ana = jug.listar_tutores(con, "Ana")[0].tutor
     d = ui_jug.DialogoJugador(v, con, admin, tutor_id=ana.id)
     d.nombre.setText("Mateo López")
-    d.nacimiento.setText("10/10/2016")
+    d.nacimiento.setText("10/10/2015")
     guardar(d, salida, "12_inscribir_jugador")
     guardar(ui_jug.DialogoTutor(v, con, admin, ana), salida, "13_tutor")
     luis = jug.buscar_jugadores(con, "Luis")[0]
@@ -113,7 +118,9 @@ def main() -> None:
     pagina_c = v.paginas.currentWidget()
     assert isinstance(pagina_c, ui_cargos.PaginaCargos)
     guardar(v, salida, "17_generar_cargos")
+    reloj, cg.ahora = cg.ahora, lambda: date.today().replace(day=1).isoformat() + " 09:00:00"   # para ver recargos
     cg.generar(con, admin, "mensualidad", cg.periodo_de(date.today()))
+    cg.ahora = reloj
     uniforme = cg.concepto_de_tipo(con, "uniforme")
     assert uniforme.id is not None
     ajustes.guardar_concepto(con, admin, ajustes.Concepto(uniforme.id, "Uniforme de juego", "uniforme", 45000, False))
@@ -183,6 +190,37 @@ def main() -> None:
     guardar(v, salida, "28_busqueda")
     v.buscador.setText("0001/26")
     guardar(v, salida, "29_busqueda_folio")
+
+    # Etapa 10: bajas con adeudo, documentos, recargos y ayuda
+    santiago = jug.buscar_jugadores(con, "Santiago", estatus="baja")[0]
+    otros = next(c for c in ajustes.listar_conceptos(con) if c.tipo == "inscripcion")
+    assert otros.id is not None
+    con.execute("INSERT INTO cargos (jugador_id, concepto_id, descripcion, importe, vence, creado) VALUES (?,?,?,?,?,?)",
+                (santiago.jugador.id, otros.id, "Inscripción 2026", 50000, "2026-08-05", "2026-08-01 10:00:00"))
+    v.ir("inicio")
+    v.inicio.cargar()
+    guardar(v, salida, "56_inicio_bajas")
+    v.ver_bajas()
+    guardar(v, salida, "57_bajas_con_adeudo")
+    guardar(ui_jug.DialogoReingreso(v, con, admin, santiago), salida, "58_reingreso_con_adeudo")
+    acta, curp = [t.id or 0 for t in documentos.listar_tipos(con)[:2]]
+    documentos.registrar_documento(con, admin, luis_id, acta)
+    documentos.registrar_documento(con, admin, luis_id, curp)
+    v.ir("documentos")
+    v.documentos.tabla.selectRow(0)
+    v.documentos.panel.tabla.selectRow(0)
+    guardar(v, salida, "59_documentos")
+    este_mes = cg.periodo_de(date.today())
+    ajustes.guardar_recargos(con, admin, ajustes.Recargos(True, 6, 5000, 16, 5000, este_mes))
+    v.ir("cobro")
+    pagina_k.pestanas.setCurrentIndex(0)
+    k.tutor.setCurrentIndex(-1)
+    k.tutor.setEditText("")
+    guardar(v, salida, "60_cobrar_familias")
+    v.mostrar_ayuda("cobro")
+    assert v.ayuda is not None
+    guardar(v.ayuda, salida, "61_ayuda")
+    v.ayuda.close()
 
     # Avisos por WhatsApp (el enlace no se abre: solo se anota como enviado)
     ui_avisos.abrir_enlace = lambda _url: True
@@ -296,7 +334,7 @@ def main() -> None:
 
 def familias(con, admin) -> None:
     """Datos de ejemplo: varias familias, una baja, fichas médicas y certificados."""
-    ajustes.guardar_general(con, admin, "Club Nido Águila", 10, 3, "Calle Laguna 245, Col. Las Águilas, Saltillo",
+    ajustes.guardar_general(con, admin, "Club Nido Águila", 5, 3, "Calle Laguna 245, Col. Las Águilas, Saltillo",
                             "844 410 2030")
     ana = jug.guardar_tutor(con, admin, jug.Tutor(
         None, "Ana López Ramírez", "8441234567", emergencia_nombre="Rosa Ramírez", emergencia_parentesco="Abuela",

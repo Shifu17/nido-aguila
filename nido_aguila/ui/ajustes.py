@@ -1,4 +1,4 @@
-"""Pantalla de Ajustes (solo administradores): general, categorías, hermanos, conceptos y usuarios."""
+"""Pantalla de Ajustes (solo administradores): cuotas, grupos, recargos, descuentos, conceptos, documentos…"""
 from __future__ import annotations
 
 import sqlite3
@@ -9,10 +9,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from nido_aguila.servicios import ajustes, usuarios
+from nido_aguila.servicios import ajustes, documentos, usuarios
+from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios.dinero import a_centesimas, formato, porcentaje_texto
 from nido_aguila.servicios.errores import ErrorUsuario
-from nido_aguila.servicios.tiempo import hoy
+from nido_aguila.servicios.jugadores import buscar_jugadores
+from nido_aguila.servicios.tiempo import MESES, hoy
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.respaldos import PestanaRespaldos
 from nido_aguila.ui.comun import (CampoDinero, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana,
@@ -26,23 +28,38 @@ class PaginaAjustes(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Ajustes", "Datos del club, cuotas, descuentos, conceptos de cobro, usuarios y respaldos.", "ajustes")
+        encabezado(caja, "Ajustes", "Datos del club, cuotas, recargos, descuentos, conceptos, usuarios y respaldos.",
+                   "ajustes")
         self.pestanas = QTabWidget()
         self.general = PestanaGeneral(con, sesion)
         self.categorias = PestanaCategorias(con, sesion)
+        self.grupos = PestanaGrupos(con, sesion)
+        self.recargos = PestanaRecargos(con, sesion)
         self.hermanos = PestanaHermanos(con, sesion)
         self.conceptos = PestanaConceptos(con, sesion)
+        self.documentos = PestanaDocumentos(con, sesion)
         self.usuarios = PestanaUsuarios(con, sesion)
         self.pestanas.addTab(self.general, "General")
-        self.pestanas.addTab(self.categorias, "Categorías y cuotas")
-        self.pestanas.addTab(self.hermanos, "Descuento por hermanos")
-        self.pestanas.addTab(self.conceptos, "Conceptos de cobro")
+        self.pestanas.addTab(self.categorias, "Categorías")
+        self.pestanas.addTab(self.grupos, "Grupos")
+        self.pestanas.addTab(self.recargos, "Recargos")
+        self.pestanas.addTab(self.hermanos, "Hermanos")
+        self.pestanas.addTab(self.conceptos, "Conceptos")
+        self.pestanas.addTab(self.documentos, "Documentos")
         self.respaldos = PestanaRespaldos(con, sesion, al_restaurar)
         self.pestanas.addTab(self.usuarios, "Usuarios")
         self.pestanas.addTab(self.respaldos, "Respaldos")
-        self.pestanas.currentChanged.connect(lambda _i: self.respaldos.cargar()
-                                             if self.pestanas.currentWidget() is self.respaldos else None)
+        self.pestanas.currentChanged.connect(self._cambio_pestana)
         caja.addWidget(self.pestanas, 1)
+
+    def _cambio_pestana(self, _indice: int) -> None:
+        w = self.pestanas.currentWidget()
+        if w is self.respaldos:
+            self.respaldos.cargar()
+        elif w is self.grupos:
+            self.grupos.cargar()
+        elif w is self.recargos:
+            self.recargos.mostrar_regla()        # el día de vencimiento pudo cambiar en General
 
 
 # --- General -------------------------------------------------------------------------
@@ -226,6 +243,147 @@ class PestanaCategorias(QWidget):
             self.cargar()
 
 
+# --- Grupos --------------------------------------------------------------------------
+
+class DialogoGrupo(Formulario):
+    def __init__(self, padre: QWidget | None, con: sqlite3.Connection, sesion: Sesion,
+                 grupo: ajustes.Grupo | None) -> None:
+        super().__init__(padre, "Nuevo grupo" if grupo is None else "Editar grupo")
+        self.con, self.sesion, self.original = con, sesion, grupo
+        self.categoria = QComboBox()
+        for c in ajustes.listar_categorias(con):
+            if c.activa or (grupo and c.id == grupo.categoria_id):
+                self.categoria.addItem(c.nombre, c.id)
+        if grupo:
+            self.categoria.setCurrentIndex(self.categoria.findData(grupo.categoria_id))
+            self.categoria.setEnabled(False)
+        self.nombre = QLineEdit(grupo.nombre if grupo else "")
+        self.nombre.setPlaceholderText("A, B, Tarde…")
+        self.entrenador = QLineEdit(grupo.entrenador if grupo else "")
+        self.horario = QLineEdit(grupo.horario if grupo else "")
+        self.horario.setPlaceholderText("Lunes y miércoles, 5 a 6 pm")
+        self.activo = QCheckBox("Activo")
+        self.activo.setChecked(grupo.activo if grupo else True)
+        self.formulario.addRow("Categoría", self.categoria)
+        self.formulario.addRow("Nombre del grupo", self.nombre)
+        self.formulario.addRow("Entrenador", self.entrenador)
+        self.formulario.addRow("Horario", self.horario)
+        self.formulario.addRow("", self.activo)
+
+    def guardar(self) -> None:
+        categoria_id = self.categoria.currentData()
+        if categoria_id is None:
+            raise ErrorUsuario("Elige la categoría del grupo.")
+        ajustes.guardar_grupo(self.con, self.sesion, ajustes.Grupo(
+            self.original.id if self.original else None, categoria_id, self.nombre.text(), self.entrenador.text(),
+            self.horario.text(), self.activo.isChecked()))
+
+
+class PestanaGrupos(QWidget):
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+        super().__init__()
+        self.con, self.sesion = con, sesion
+        caja = caja_pestana(self)
+        caja.addWidget(etiqueta("Una categoría puede tener varios grupos (por ejemplo 2015 A y 2015 B), cada uno con "
+                                "su entrenador y horario. La cuota es la de la categoría. El grupo de cada jugador se "
+                                "elige en sus datos.", "ayuda"))
+        nuevo, editar = boton("Nuevo grupo", "primario"), boton("Editar")
+        nuevo.clicked.connect(lambda: self._abrir(None))
+        editar.clicked.connect(self._editar)
+        caja.addLayout(barra(nuevo, editar))
+        self.tabla = tabla(["Categoría", "Grupo", "Entrenador", "Horario", "Jugadores", "Estado"])
+        self.tabla.doubleClicked.connect(self._editar)
+        caja.addWidget(self.tabla)
+        self.cargar()
+
+    def cargar(self) -> None:
+        lista = ajustes.listar_grupos(self.con)
+        self.tabla.setRowCount(len(lista))
+        for i, g in enumerate(lista):
+            jugadores = len(buscar_jugadores(self.con, grupo_id=g.id))
+            for col, texto in enumerate((g.categoria, g.nombre, g.entrenador or "—", g.horario or "—",
+                                         str(jugadores), "Activo" if g.activo else "Inactivo")):
+                self.tabla.setItem(i, col, celda(texto, dato=g if col == 0 else None))
+        ajustar_columnas(self.tabla)
+
+    def _editar(self) -> None:
+        g = dato_seleccionado(self.tabla)
+        if isinstance(g, ajustes.Grupo):
+            self._abrir(g)
+        else:
+            aviso(self, "Primero elige un grupo de la lista.")
+
+    def _abrir(self, g: ajustes.Grupo | None) -> None:
+        if DialogoGrupo(self, self.con, self.sesion, g).exec():
+            self.cargar()
+
+
+# --- Recargos por pago tardío --------------------------------------------------------
+
+class PestanaRecargos(QWidget):
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+        super().__init__()
+        self.con, self.sesion = con, sesion
+        caja = caja_pestana(self)
+        caja.addWidget(etiqueta("El programa agrega solo el recargo a la mensualidad que no se pagó completa a tiempo. "
+                                "Los recargos ya puestos no cambian al modificar esta tabla: un administrador puede "
+                                "perdonarlos en Cobrar.", "ayuda"))
+        r = ajustes.leer_recargos(con)
+        self.activo = QCheckBox("Cobrar recargos por pago tardío")
+        self.activo.setChecked(r.activo)
+        self.dia1, self.dia2 = QSpinBox(), QSpinBox()
+        for s, v in ((self.dia1, r.dia1), (self.dia2, r.dia2)):
+            s.setRange(2, 28)
+            s.setValue(v)
+            s.setFixedWidth(110)
+        self.monto1, self.monto2 = CampoDinero(r.monto1), CampoDinero(r.monto2)
+        self.monto1.setFixedWidth(140)
+        self.monto2.setFixedWidth(140)
+        self.desde = QComboBox()
+        self.desde.setFixedWidth(200)
+        este_mes = cg.periodo_de(hoy())
+        meses = {cg.sumar_meses(este_mes, n) for n in range(-1, 13)} | {r.desde}
+        for p in sorted(meses):
+            self.desde.addItem(f"{MESES[int(p[5:7]) - 1].capitalize()} de {p[:4]}", p)
+        self.desde.setCurrentIndex(self.desde.findData(r.desde))
+        forma = QFormLayout()
+        forma.setSpacing(10)
+        forma.addRow("", self.activo)
+        forma.addRow("Primer recargo desde el día", self.dia1)
+        forma.addRow("Cantidad", self.monto1)
+        forma.addRow("Segundo recargo desde el día", self.dia2)
+        forma.addRow("Cantidad (se suma a la primera)", self.monto2)
+        forma.addRow("A partir de la mensualidad de", self.desde)
+        caja.addLayout(forma)
+        self.regla = etiqueta("", "titulo2")
+        caja.addWidget(self.regla)
+        guardar = boton("Guardar recargos", "primario")
+        guardar.clicked.connect(self._guardar)
+        caja.addLayout(barra(guardar))
+        caja.addStretch()
+        self.mostrar_regla()
+
+    def mostrar_regla(self) -> None:
+        self.regla.setText(ajustes.texto_recargos(ajustes.leer_recargos(self.con),
+                                                  ajustes.leer_general(self.con).dia_vencimiento))
+
+    def _guardar(self) -> None:
+        antes = ajustes.leer_recargos(self.con)
+        try:
+            r = ajustes.Recargos(self.activo.isChecked(), self.dia1.value(), self.monto1.centavos(),
+                                 self.dia2.value(), self.monto2.centavos(), self.desde.currentData())
+            empieza_ya = r.activo and r.desde <= cg.periodo_de(hoy()) and (not antes.activo or r.desde < antes.desde)
+            if empieza_ya and not confirmar(self, "Con ese mes, las mensualidades que ya están atrasadas pueden "
+                                                  "recibir su recargo de inmediato.\n\n¿Guardar?"):
+                return
+            ajustes.guardar_recargos(self.con, self.sesion, r)
+        except (ErrorUsuario, ValueError) as e:
+            error(self, str(e))
+            return
+        self.mostrar_regla()
+        aviso(self, "Se guardaron los recargos.")
+
+
 # --- Descuento por hermanos ----------------------------------------------------------
 
 class PestanaHermanos(QWidget):
@@ -300,6 +458,61 @@ class PestanaHermanos(QWidget):
             return
         self.cargar()
         aviso(self, "Se guardó la tabla de descuentos por hermanos.")
+
+
+# --- Documentos que se piden ---------------------------------------------------------
+
+class DialogoTipoDocumento(Formulario):
+    def __init__(self, padre: QWidget | None, con: sqlite3.Connection, sesion: Sesion,
+                 tipo: documentos.TipoDocumento | None) -> None:
+        super().__init__(padre, "Nuevo documento" if tipo is None else "Editar documento")
+        self.con, self.sesion = con, sesion
+        self.original = tipo or documentos.TipoDocumento(None, "")
+        self.nombre = QLineEdit(self.original.nombre)
+        self.activo = QCheckBox("Se le pide a los jugadores")
+        self.activo.setChecked(self.original.activo)
+        self.formulario.addRow("Documento", self.nombre)
+        self.formulario.addRow("", self.activo)
+
+    def guardar(self) -> None:
+        documentos.guardar_tipo(self.con, self.sesion, replace(
+            self.original, nombre=self.nombre.text(), activo=self.activo.isChecked()))
+
+
+class PestanaDocumentos(QWidget):
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+        super().__init__()
+        self.con, self.sesion = con, sesion
+        caja = caja_pestana(self)
+        caja.addWidget(etiqueta("Los papeles que se le piden a cada jugador. No se borran: si ya no se pide uno, "
+                                "desactívalo.", "ayuda"))
+        nuevo, editar = boton("Nuevo documento", "primario"), boton("Editar")
+        nuevo.clicked.connect(lambda: self._abrir(None))
+        editar.clicked.connect(self._editar)
+        caja.addLayout(barra(nuevo, editar))
+        self.tabla = tabla(["Documento", "Estado"])
+        self.tabla.doubleClicked.connect(self._editar)
+        caja.addWidget(self.tabla)
+        self.cargar()
+
+    def cargar(self) -> None:
+        tipos = documentos.listar_tipos(self.con)
+        self.tabla.setRowCount(len(tipos))
+        for i, t in enumerate(tipos):
+            self.tabla.setItem(i, 0, celda(t.nombre, dato=t))
+            self.tabla.setItem(i, 1, celda("Se pide" if t.activo else "Ya no se pide"))
+        ajustar_columnas(self.tabla)
+
+    def _editar(self) -> None:
+        t = dato_seleccionado(self.tabla)
+        if isinstance(t, documentos.TipoDocumento):
+            self._abrir(t)
+        else:
+            aviso(self, "Primero elige un documento de la lista.")
+
+    def _abrir(self, t: documentos.TipoDocumento | None) -> None:
+        if DialogoTipoDocumento(self, self.con, self.sesion, t).exec():
+            self.cargar()
 
 
 # --- Conceptos -----------------------------------------------------------------------

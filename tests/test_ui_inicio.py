@@ -59,6 +59,12 @@ class NavFalso:
     def ver_jugador(self, texto: str) -> None:
         self.llamadas.append(("jugador", texto))
 
+    def avisar_a(self, tutor_id: int) -> None:
+        self.llamadas.append(("avisar", tutor_id))
+
+    def ver_bajas(self) -> None:
+        self.llamadas.append(("bajas", None))
+
 
 def test_inicio_avisa_que_faltan_mensualidades(con, admin, familia):
     nav = NavFalso()

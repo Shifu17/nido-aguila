@@ -57,7 +57,7 @@ def crear(carpeta: Path) -> None:
     usuarios.crear_usuario(con, admin, "maria", "María López", "cajero", "cajera1")
     cajera = usuarios.iniciar_sesion(con, "maria", "cajera1")
     usuarios.generar_codigo_recuperacion(con, admin)   # así no pide anotar un código al entrar
-    ajustes.guardar_general(con, admin, "Club Nido Águila", 10, 3, "Calle Laguna 245, Col. Las Águilas, Saltillo",
+    ajustes.guardar_general(con, admin, "Club Nido Águila", 5, 3, "Calle Laguna 245, Col. Las Águilas, Saltillo",
                             "844 410 2030")
     ajustes.guardar_descuentos_hermanos(con, admin, [(2, 1000), (3, 1500)])
 

@@ -168,7 +168,7 @@ def test_baja_y_reingreso_desde_la_pantalla(con, cajero, familia, mensajes):
 
 def test_lista_filtra_y_cuenta(con, cajero, familia, mensajes):
     p = ui.PestanaJugadores(con, cajero, lambda: None)
-    assert p.tabla.columnCount() == 7                     # el cajero no ve certificados
+    assert p.tabla.columnCount() == 8                     # el cajero no ve certificados
     assert p.tabla.isColumnHidden(6)                      # «Estado» sobra si solo se ven activos
     assert textos(p.tabla, 1) == ["Sofía López", "Luis López"] and p.contador.text() == "2 jugadores"
     p.buscar.setText("sofia")
@@ -199,7 +199,7 @@ def test_admin_ve_alerta_de_certificado(con, admin, familia, mensajes):
     ficha_medica.guardar_ficha(con, admin, familia["luis"], ficha_medica.Ficha(
         certificado_fecha="2026-01-01", certificado_vence="2026-06-01"))
     p = ui.PestanaJugadores(con, admin, lambda: None)
-    assert p.tabla.columnCount() == 8
+    assert p.tabla.columnCount() == 9
     certificados = dict(zip(textos(p.tabla, 1), textos(p.tabla, 7)))
     assert certificados == {"Sofía López": "Sin certificado", "Luis López": "Vencido el 01/06/2026"}
 

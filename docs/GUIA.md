@@ -1,6 +1,6 @@
 # Guía rápida — Nido Águila
 
-Para el personal del club. Cada sección es lo que se hace en el día a día.
+Para el personal del club. Cada sección es lo que se hace en el día a día. Dentro del programa, el botón **Ayuda** (o la tecla **F1**) explica paso a paso la pantalla en la que estás.
 
 ## 1. Instalar
 
@@ -19,8 +19,10 @@ No pide permisos de administrador. Los datos del club se guardan aparte (`%LOCAL
 
 ## 3. Cada mes
 
-1. **Cargos → Generar cargos**: genera las mensualidades del mes (el inicio avisa si faltan). Aplica solas las becas y el descuento por hermanos.
-2. **Avisos**: unos días antes del vencimiento, «Recordatorio»; después, «Adeudo». Cada familia tiene su mensaje listo; **Abrir WhatsApp** lo abre con el texto escrito y solo falta enviarlo.
+1. **Mensualidades → Generar cargos**, el **día 1**: genera las mensualidades del mes (el inicio avisa si faltan). Aplica solas las becas y el descuento por hermanos. A una mensualidad generada tarde no se le cobra el recargo de los días que ya pasaron.
+2. **Avisos**: unos días antes del vencimiento, «Vence pronto»; después, «Ya venció». Cada familia tiene su mensaje listo; **Abrir WhatsApp** lo abre con el texto escrito y solo falta enviarlo.
+
+3. **Recargos**: se ponen solos. Del 1 al 5, cuota normal; del 6 al 15, $50; del 16 a fin de mes, otros $50. Se cambian en **Ajustes → Recargos** y un administrador puede perdonar uno en Cobrar, con motivo.
 
 ## 4. Cobrar
 
@@ -39,6 +41,10 @@ Un recibo equivocado no se borra: un administrador lo **cancela con motivo** en 
 
 - **Uniformes → Nuevo pedido**: jugador, prenda, talla y número. Se cobra en Cobrar como cualquier cargo, completo o en abonos; al entregarlo, **Entregar**. «Por talla» da la lista para el proveedor.
 - **Utilería**: entradas, préstamos a entrenadores y devoluciones. El inicio avisa cuando algo queda por debajo del mínimo.
+
+**Documentos**: qué papeles entregó cada jugador y cuáles le faltan; se puede guardar el escaneo si el tutor ya firmó el aviso de privacidad.
+
+**Bajas y reingresos**: si el jugador debe algo, el programa lo avisa. La deuda no se borra: aparece en el inicio y se puede cobrar.
 
 ## 7. Respaldos
 

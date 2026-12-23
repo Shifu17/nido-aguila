@@ -14,6 +14,7 @@ from pathlib import Path
 
 from nido_aguila.datos.conexion import transaccion
 from nido_aguila.servicios.ajustes import carpeta_de
+from nido_aguila.servicios.ficha_medica import tiene_consentimiento
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import FilaJugador, buscar_jugadores, obtener_jugador
@@ -129,7 +130,8 @@ def _copiar_archivo(con: sqlite3.Connection, numero: int, tipo_id: int, origen: 
 def registrar_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tipo_id: int,
                         entregado: date | None = None, archivo: str | Path | None = None) -> None:
     """Marca un documento como entregado. Con `archivo`, guarda una copia del escaneo (si ya había uno,
-    el nuevo lo sustituye en la lista, pero el anterior no se borra de la carpeta)."""
+    el nuevo lo sustituye en la lista, pero el anterior no se borra de la carpeta). El escaneo exige que el
+    tutor haya firmado el aviso de privacidad, como la ficha médica."""
     sesion = _requiere_sesion(por)
     entregado = entregado or hoy()
     if entregado > hoy():
@@ -139,6 +141,9 @@ def registrar_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id:
     if tipo is None:
         raise ErrorUsuario("El tipo de documento no existe.")
     anterior = de_jugador(con, jugador_id).get(tipo_id)
+    if archivo and not tiene_consentimiento(con, jugador_id):
+        raise ErrorUsuario("Para guardar el escaneo, el tutor debe firmar antes el aviso de privacidad (se registra en "
+                           "Jugadores, «Tutores y familias»). Sin la firma puedes usar «Marcar entregado».")
     nombre = _copiar_archivo(con, j.numero, tipo_id, Path(archivo)) if archivo else None
     if nombre is None and anterior is not None:
         nombre = anterior.archivo

@@ -72,7 +72,7 @@ def test_por_enviar_recordatorio_y_adeudo(con, admin, club):
     assert p.tabla.rowCount() == 2 and texto(p, 0, 3) == "10/12/2026"
     assert "2 familias · $1,200.00 · faltan 2 por avisar" == p.resumen.text()
     assert not p.editor.abrir.isEnabled()                     # nada elegido todavía
-    p.tipo.setCurrentIndex(p.tipo.findData("adeudo"))
+    p.poner_tipo("adeudo")
     assert not p.dias.isVisibleTo(p) and p.tabla.rowCount() == 2
     p.tabla.selectRow(1)
     assert p.editor.aviso is not None and p.editor.aviso.tipo == "adeudo"

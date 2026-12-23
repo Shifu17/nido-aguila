@@ -151,7 +151,8 @@ faltan.</p>
 <ol>
 <li>Elige al jugador en la lista. Con «Solo a los que les falta algo» se ven los incompletos.</li>
 <li>A la derecha, elige el documento y presiona «Marcar entregado» si solo recibiste el papel, o «Adjuntar archivo…»
-si lo tienes escaneado (PDF, JPG o PNG de hasta 10 MB).</li>
+si lo tienes escaneado (PDF, JPG o PNG de hasta 10 MB). Para guardar el escaneo, el tutor debe haber firmado el
+aviso de privacidad.</li>
 <li>«Abrir archivo» muestra el escaneo. Queda registrado quién lo consultó.</li>
 <li>Si te equivocaste, «Marcar como faltante».</li>
 </ol>

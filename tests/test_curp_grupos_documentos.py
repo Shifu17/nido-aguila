@@ -14,7 +14,8 @@ NACIMIENTO = date(2015, 3, 4)
 
 @pytest.fixture
 def ana(con, admin) -> int:
-    return j.guardar_tutor(con, admin, j.Tutor(None, "Ana López", "8441234567"))
+    return j.guardar_tutor(con, admin, j.Tutor(None, "Ana López", "8441234567",
+                                               consentimiento_fecha="2026-01-01"))
 
 
 def categoria(con, nombre: str) -> ajustes.Categoria:
@@ -171,3 +172,25 @@ def test_tipos_de_documento(con, admin, cajero):
         documentos.guardar_tipo(con, cajero, documentos.TipoDocumento(None, "Otro"))
     documentos.guardar_tipo(con, admin, documentos.TipoDocumento(nuevo, "Carta responsiva", 9, activo=False))
     assert "Carta responsiva" not in [t.nombre for t in documentos.listar_tipos(con, solo_activos=True)]
+
+
+def test_escaneo_exige_el_aviso_firmado(con, admin, tmp_path):
+    sin_firma = j.guardar_tutor(con, admin, j.Tutor(None, "José Peña", "8180001234"))
+    mateo = j.inscribir_jugador(con, admin, sin_firma, "Mateo Peña", NACIMIENTO)
+    acta = documentos.listar_tipos(con)[0].id
+    assert acta is not None
+    pdf = tmp_path / "acta.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    with pytest.raises(ErrorUsuario, match="aviso de privacidad"):
+        documentos.registrar_documento(con, admin, mateo, acta, archivo=pdf)
+    assert documentos.archivos(con) == []
+    documentos.registrar_documento(con, admin, mateo, acta)          # sin escaneo sí se puede
+    assert acta in documentos.de_jugador(con, mateo)
+
+
+def test_la_bitacora_no_guarda_la_curp(con, admin, ana):
+    luis = j.inscribir_jugador(con, admin, ana, "Luis López", NACIMIENTO)
+    f = j.obtener_jugador(con, luis)
+    j.editar_jugador(con, admin, luis, ana, f.nombre, NACIMIENTO, f.categoria_id, f.numero, CURP_LUIS)
+    detalles = " ".join(str(x[0]) for x in con.execute("SELECT detalle FROM bitacora"))
+    assert "cambio de CURP" in detalles and CURP_LUIS not in detalles

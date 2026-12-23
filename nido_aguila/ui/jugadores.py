@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QTabWidget, QVBoxLayout, QWidget)
 
 from nido_aguila.servicios import ajustes, ficha_medica
+from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios import jugadores as svc
 from nido_aguila.servicios.ajustes import categoria_para_anio
 from nido_aguila.servicios.dinero import formato
@@ -20,6 +21,7 @@ from nido_aguila.ui.comun import (CampoFecha, Formulario, ajustar_columnas, avis
                                   celda, confirmar, dato_seleccionado, encabezado, error, etiqueta, tabla)
 from nido_aguila.ui.documentos import abrir_archivo, guardar_pdf
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
+from nido_aguila.ui.expedientes import DialogoDocumentos
 
 COLOR_CERTIFICADO = {"sin": SUAVE, "vencido": ROJO, "por_vencer": NARANJA, "vigente": VERDE}
 
@@ -35,6 +37,33 @@ def combo_categorias(con: sqlite3.Connection, automatica: bool, actual: int | No
     if actual is not None:
         c.setCurrentIndex(max(0, c.findData(actual)))
     return c
+
+
+def llenar_grupos(combo: QComboBox, con: sqlite3.Connection, categoria_id: int | None, elegido: int | None,
+                  vacio: str) -> None:
+    """Grupos activos de la categoría (y el elegido aunque esté inactivo). Sin grupos, queda deshabilitado."""
+    combo.blockSignals(True)
+    combo.clear()
+    combo.addItem(vacio, None)
+    if categoria_id is not None:
+        for g in ajustes.listar_grupos(con, categoria_id):
+            if g.activo or g.id == elegido:
+                detalle = " · ".join(x for x in (g.nombre, g.entrenador, g.horario) if x)
+                combo.addItem(detalle if g.activo else f"{detalle} (inactivo)", g.id)
+    combo.setCurrentIndex(max(0, combo.findData(elegido)) if elegido is not None else 0)
+    combo.setEnabled(combo.count() > 1)
+    combo.blockSignals(False)
+
+
+def alerta_adeudo(con: sqlite3.Connection, jugador_id: int, final: str) -> QWidget | None:
+    """«Debe $650.00: …» para la baja y el reingreso; None si no debe nada."""
+    debe = cg.adeudo_de_jugador(con, jugador_id)
+    if not debe:
+        return None
+    renglones = [f"• {c.descripcion}: {formato(c.saldo)}" for c in debe[:6]]
+    if len(debe) > 6:
+        renglones.append(f"• y {len(debe) - 6} más")
+    return etiqueta(f"Debe {formato(cg.total_saldo(debe))}:\n" + "\n".join(renglones) + f"\n{final}", "advertencia")
 
 
 class SelectorTutor(QComboBox):
@@ -147,6 +176,10 @@ class DialogoJugador(Formulario):
         fila_tutor.addWidget(nuevo_tutor)
         self.nombre = QLineEdit(jugador.nombre if jugador else "")
         self.nacimiento = CampoFecha(de_iso(jugador.fecha_nac) if jugador else None)
+        self.curp = QLineEdit(jugador.curp or "" if jugador else "")
+        self.curp.setPlaceholderText("18 letras y números (opcional)")
+        self.grupo = QComboBox()
+        self._grupo_inicial = jugador.grupo_id if jugador else None
         self.categoria = combo_categorias(con, automatica=jugador is None,
                                           actual=jugador.categoria_id if jugador else None)
         self.que_toca = etiqueta("", "ayuda")
@@ -157,8 +190,10 @@ class DialogoJugador(Formulario):
         self.formulario.addRow("Tutor", fila_tutor)
         self.formulario.addRow("Nombre del jugador", self.nombre)
         self.formulario.addRow("Fecha de nacimiento", self.nacimiento)
+        self.formulario.addRow("CURP", self.curp)
         self.formulario.addRow("Categoría", self.categoria)
         self.formulario.addRow("", self.que_toca)
+        self.formulario.addRow("Grupo", self.grupo)
         self.formulario.addRow("Número de jugador", self.numero)
         self.alta = CampoFecha(hoy())
         self.exito = etiqueta("", "exito")
@@ -180,7 +215,20 @@ class DialogoJugador(Formulario):
         if d.exec() and d.tutor_id is not None:
             self.tutor.cargar(d.tutor_id)
 
+    def _categoria_id(self) -> int | None:
+        """La elegida o, si es automática, la que toca por año de nacimiento."""
+        elegida = self.categoria.currentData()
+        if elegida is not None:
+            return elegida
+        try:
+            c = categoria_para_anio(self.con, leer_fecha(self.nacimiento.text()).year)
+        except ValueError:
+            return None
+        return c.id if c else None
+
     def _actualizar_categoria(self) -> None:
+        elegido = self.grupo.currentData() if self.grupo.count() else self._grupo_inicial
+        llenar_grupos(self.grupo, self.con, self._categoria_id(), elegido, "Sin grupo")
         try:
             nacimiento = leer_fecha(self.nacimiento.text())
         except ValueError:
@@ -207,11 +255,12 @@ class DialogoJugador(Formulario):
         categoria = self.categoria.currentData()
         if self.original is None:
             svc.inscribir_jugador(self.con, self.sesion, tutor_id, self.nombre.text(), nacimiento, categoria,
-                                  self.numero.value(), self.alta.fecha("la fecha de alta"))
+                                  self.numero.value(), self.alta.fecha("la fecha de alta"), self.curp.text(),
+                                  self.grupo.currentData())
             self.inscritos.append(" ".join(self.nombre.text().split()))
         else:
             svc.editar_jugador(self.con, self.sesion, self.original.id, tutor_id, self.nombre.text(), nacimiento,
-                               categoria, self.numero.value())
+                               categoria, self.numero.value(), self.curp.text(), self.grupo.currentData())
         return None
 
     def _guardar_y_otro(self) -> None:
@@ -226,6 +275,7 @@ class DialogoJugador(Formulario):
                            "Escribe los datos del siguiente hermano.")
         self.exito.show()
         self.nombre.clear()
+        self.curp.clear()
         self.nacimiento.clear()
         self.categoria.setCurrentIndex(0)
         self.numero.setValue(svc.siguiente_numero(self.con))
@@ -245,6 +295,10 @@ class DialogoBaja(Formulario):
         linea.setPlaceholderText("Elige o escribe el motivo")
         self.fecha = CampoFecha(hoy())
         self.formulario.addRow("Jugador", etiqueta(f"#{fila.jugador.numero} {fila.jugador.nombre} · {fila.categoria}"))
+        self.adeudo = alerta_adeudo(con, fila.jugador.id, "La baja no borra lo que debe: se le puede seguir "
+                                                           "cobrando y avisando.")
+        if self.adeudo is not None:
+            self.formulario.addRow(self.adeudo)
         self.formulario.addRow("Motivo", self.motivo)
         self.formulario.addRow("Fecha de baja", self.fecha)
         self.formulario.addRow(etiqueta("La baja no borra nada: su historial y sus pagos se conservan y puede "
@@ -266,6 +320,10 @@ class DialogoReingreso(Formulario):
         self.nota = QLineEdit()
         self.nota.setPlaceholderText("Opcional")
         self.formulario.addRow("Jugador", etiqueta(f"#{fila.jugador.numero} {fila.jugador.nombre}"))
+        self.adeudo = alerta_adeudo(con, fila.jugador.id, "Quedó pendiente de antes. Puedes reingresarlo, pero "
+                                                           "acuerda el pago con su tutor.")
+        if self.adeudo is not None:
+            self.formulario.addRow(self.adeudo)
         self.formulario.addRow("Fecha de reingreso", self.fecha)
         self.formulario.addRow("Categoría", self.categoria)
         self.formulario.addRow("Nota", self.nota)
@@ -380,10 +438,11 @@ class PestanaJugadores(QWidget):
         self.con, self.sesion, self.al_cambiar = con, sesion, al_cambiar
         caja = caja_pestana(self)
         self.buscar = QLineEdit()
-        self.buscar.setPlaceholderText("Buscar por nombre, número, tutor o teléfono")
+        self.buscar.setPlaceholderText("Buscar por nombre, número, tutor, teléfono o CURP")
         self.buscar.setClearButtonEnabled(True)
         self.buscar.setMinimumWidth(340)
         self.categoria = QComboBox()
+        self.grupo = QComboBox()
         self.estado = QComboBox()
         for texto, valor in (("Activos", "activo"), ("Bajas", "baja"), ("Todos", None)):
             self.estado.addItem(texto, valor)
@@ -391,6 +450,7 @@ class PestanaJugadores(QWidget):
         filtros = QHBoxLayout()
         filtros.addWidget(self.buscar)
         filtros.addWidget(self.categoria)
+        filtros.addWidget(self.grupo)
         filtros.addWidget(self.estado)
         filtros.addStretch()
         filtros.addWidget(self.contador)
@@ -403,7 +463,9 @@ class PestanaJugadores(QWidget):
         baja.clicked.connect(self._baja)
         reingreso.clicked.connect(self._reingreso)
         historia.clicked.connect(self._historial)
-        botones: list[QWidget] = [inscribir, editar, baja, reingreso, historia]
+        papeles = boton("Documentos")
+        papeles.clicked.connect(self._documentos)
+        botones: list[QWidget] = [inscribir, editar, papeles, baja, reingreso, historia]
         if sesion.es_admin:
             ficha = boton("Ficha médica")
             ficha.clicked.connect(self._ficha)
@@ -413,13 +475,16 @@ class PestanaJugadores(QWidget):
         columnas = ["No.", "Jugador", "Nacimiento", "Categoría", "Tutor", "Teléfono", "Estado"]
         if sesion.es_admin:
             columnas.append("Certificado médico")
+        self.col_debe = len(columnas)
+        columnas.append("Debe")
         self.tabla = tabla(columnas)
         self.tabla.doubleClicked.connect(self._editar)
         caja.addWidget(self.tabla)
 
         self.cargar_categorias()
         self.buscar.textChanged.connect(self.cargar)
-        self.categoria.currentIndexChanged.connect(self.cargar)
+        self.categoria.currentIndexChanged.connect(self._cambio_categoria)
+        self.grupo.currentIndexChanged.connect(self.cargar)
         self.estado.currentIndexChanged.connect(self.cargar)
         self.cargar()
 
@@ -432,10 +497,25 @@ class PestanaJugadores(QWidget):
             self.categoria.addItem(c.nombre, c.id)
         self.categoria.setCurrentIndex(max(0, self.categoria.findData(elegida)))
         self.categoria.blockSignals(False)
+        self._cargar_grupos()
+
+    def _cargar_grupos(self) -> None:
+        llenar_grupos(self.grupo, self.con, self.categoria.currentData(), self.grupo.currentData(),
+                      "Todos los grupos")
+        self.grupo.setVisible(self.grupo.count() > 1)       # solo si la categoría elegida tiene grupos
+
+    def _cambio_categoria(self) -> None:
+        self._cargar_grupos()
+        self.cargar()
 
     def cargar(self) -> None:
+        solo_activos = self.estado.currentData() == "activo"
         filas = svc.buscar_jugadores(self.con, self.buscar.text(), self.categoria.currentData(),
-                                     self.estado.currentData())
+                                     self.estado.currentData(), self.grupo.currentData())
+        saldos: dict[int, int] = {}
+        if not solo_activos:                    # lo que quedó debiendo quien se dio de baja
+            for c in cg.cargos_vigentes(self.con):
+                saldos[c.jugador_id] = saldos.get(c.jugador_id, 0) + c.saldo
         vencimientos = ficha_medica.vencimientos_certificado(self.con, self.sesion) if self.sesion.es_admin else {}
         self.tabla.setRowCount(len(filas))
         for i, f in enumerate(filas):
@@ -445,7 +525,7 @@ class PestanaJugadores(QWidget):
             self.tabla.setItem(i, 0, celda(str(j.numero), dato=f))
             self.tabla.setItem(i, 1, celda(j.nombre))
             self.tabla.setItem(i, 2, celda(fecha_corta(nacimiento), ayuda=f"{edad(nacimiento)} años"))
-            self.tabla.setItem(i, 3, celda(f.categoria))
+            self.tabla.setItem(i, 3, celda(f.categoria + (f" · {f.grupo}" if f.grupo else "")))
             self.tabla.setItem(i, 4, celda(f.tutor))
             self.tabla.setItem(i, 5, celda(svc.telefono_texto(f.telefono)))
             self.tabla.setItem(i, 6, celda(svc.ESTATUS[j.estatus], color="" if activo else ROJO))
@@ -455,8 +535,13 @@ class PestanaJugadores(QWidget):
                     self.tabla.setItem(i, 7, celda(e.texto, color=COLOR_CERTIFICADO[e.clave]))
                 else:
                     self.tabla.setItem(i, 7, celda(""))
-        # Con el filtro «Activos» la columna Estado sobra.
-        self.tabla.setColumnHidden(6, self.estado.currentData() == "activo")
+            saldo = saldos.get(j.id, 0)
+            self.tabla.setItem(i, self.col_debe, celda(formato(saldo) if saldo else "—", color=ROJO if saldo else SUAVE))
+        # Con el filtro «Activos» sobran las columnas Estado y Debe.
+        self.tabla.setColumnHidden(6, solo_activos)
+        self.tabla.setColumnHidden(self.col_debe, solo_activos)
+        if self.sesion.es_admin:                # a los dados de baja no se les revisa el certificado
+            self.tabla.setColumnHidden(7, self.estado.currentData() == "baja")
         ajustar_columnas(self.tabla, maximos={1: 260, 4: 220})
         n = len(filas)
         self.contador.setText(f"{n} jugador" + ("" if n == 1 else "es"))
@@ -496,6 +581,11 @@ class PestanaJugadores(QWidget):
             return
         if DialogoReingreso(self, self.con, self.sesion, f).exec():
             self.al_cambiar()
+
+    def _documentos(self) -> None:
+        f = self._seleccion()
+        if f:
+            DialogoDocumentos(self, self.con, self.sesion, f).exec()
 
     def _historial(self) -> None:
         f = self._seleccion()

@@ -443,7 +443,7 @@ def editar_jugador(con: sqlite3.Connection, por: Sesion | None, jugador_id: int,
                     (tutor_id, numero, nombre, iso(fecha_nac), categoria_id, nueva_curp, nuevo_grupo, jugador_id))
         cambios = []
         if antes.curp != nueva_curp:
-            cambios.append(f"CURP → {nueva_curp or 'sin CURP'}")
+            cambios.append("cambio de CURP" if nueva_curp else "se quitó la CURP")   # sin el dato: es personal
         if antes.grupo_id != nuevo_grupo:
             cambios.append("cambio de grupo")
         if antes.numero != numero:

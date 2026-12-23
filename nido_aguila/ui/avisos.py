@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
-                               QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from nido_aguila.servicios import avisos
 from nido_aguila.servicios import cargos as cg
@@ -146,7 +146,9 @@ class PestanaEnviar(QWidget):
         caja = caja_pestana(self)
         fila = QHBoxLayout()
         fila.setSpacing(8)
-        fila.addWidget(paso(1, "¿A quién avisar?"))
+        titulo = paso(1, "¿A quién avisar?")
+        titulo.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)   # los botones van junto
+        fila.addWidget(titulo)
         fila.addSpacing(6)
         self.grupo = QButtonGroup(self)
         self.tipos = {tipo: boton(texto, "opcion") for tipo, texto in self.BOTONES.items()}

@@ -11,7 +11,7 @@ _IMG = CARPETA.as_posix()  # QSS necesita rutas con diagonales normales
 QSS = f"""
 QWidget {{
     font-family: "Segoe UI";
-    font-size: 10pt;
+    font-size: 10.5pt;
     color: {TEXTO};
 }}
 QMainWindow, QDialog, #pagina {{ background: {FONDO}; }}
@@ -23,8 +23,15 @@ QMainWindow, QDialog, #pagina {{ background: {FONDO}; }}
 #franjaEscudo {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {ROJO_ESCUDO}, stop:0.33 {ROJO_ESCUDO}, stop:0.34 {AMARILLO}, stop:0.66 {AMARILLO}, stop:0.67 {ROJO_ESCUDO}, stop:1 {ROJO_ESCUDO}); border-radius: 2px; }}
 #barraLateral QPushButton {{
     background: transparent; color: #c9d3e3; border: none; border-radius: 8px;
-    padding: 10px 14px; text-align: left; font-size: 10.5pt;
+    padding: 7px 14px; text-align: left; font-size: 10.5pt;
 }}
+#barraLateral QLabel#grupoMenu {{ color: #9fb0cc; font-size: 8.5pt; font-weight: 700; padding: 8px 14px 2px 14px; }}
+#barraLateral QPushButton#botonAyuda {{ border: 1px solid {AMARILLO}; color: {AMARILLO}; font-weight: 700; }}
+#barraLateral QPushButton#botonAyuda:hover {{ background: {AMARILLO}; color: {MARINO}; }}
+#barraLateral QPushButton:focus {{ border: 1px solid {AMARILLO}; }}
+QMenu {{ background: white; border: 1px solid {BORDE}; padding: 4px; }}
+QMenu::item {{ padding: 8px 18px; }}
+QMenu::item:selected {{ background: {AMARILLO_CLARO}; color: {TEXTO}; }}
 #barraLateral QPushButton:hover {{ background: {MARINO_2}; color: white; }}
 #barraLateral QPushButton:checked {{ background: {AMARILLO}; color: {MARINO}; font-weight: 700; }}
 #usuarioActual {{ color: #c9d3e3; font-size: 9pt; }}
@@ -37,7 +44,9 @@ QMainWindow, QDialog, #pagina {{ background: {FONDO}; }}
 /* Encabezados */
 #titulo {{ font-size: 18pt; font-weight: 700; color: {MARINO}; }}
 #subtitulo {{ color: {SUAVE}; }}
-#ayuda {{ color: {SUAVE}; font-size: 9pt; }}
+#ayuda {{ color: {SUAVE}; font-size: 9.5pt; }}
+#pasoNumero {{ background: {MARINO}; color: white; border-radius: 13px; font-weight: 700; }}
+#total {{ font-size: 20pt; font-weight: 700; color: {MARINO}; }}
 #titulo2 {{ font-size: 11pt; font-weight: 700; color: {MARINO}; }}
 #error {{ color: {ROJO}; }}
 #exito {{ color: {VERDE}; font-weight: 600; }}
@@ -72,6 +81,22 @@ QPushButton#enlace:hover {{ color: {AZUL_OSCURO}; }}
     font-family: Consolas, "Courier New", monospace; font-size: 18pt; font-weight: 700; color: {MARINO};
     background: {AMARILLO_CLARO}; border: 1px dashed {AMARILLO}; border-radius: 10px; padding: 14px;
 }}
+
+QPushButton:focus {{ border: 1px solid {MARINO}; }}
+QPushButton#ayudaPagina {{ color: {MARINO}; font-weight: 700; padding: 5px 14px; border-radius: 14px; }}
+QPushButton#cobrarGrande {{
+    background: {AMARILLO}; border: 1px solid {AMARILLO}; color: {MARINO}; font-weight: 700; font-size: 13pt;
+    padding: 12px;
+}}
+QPushButton#cobrarGrande:hover {{ background: {AMARILLO_2}; }}
+QPushButton#cobrarGrande:disabled {{ background: #e9edf2; border-color: #e9edf2; color: #7b8593; }}
+QPushButton#opcion {{ padding: 9px 18px; font-weight: 600; }}
+QPushButton#opcion:checked {{ background: {MARINO}; border-color: {MARINO}; color: white; }}
+
+/* Ayuda */
+#temasAyuda::item {{ padding: 8px 6px; }}
+#temasAyuda::item:selected {{ background: {AMARILLO_CLARO}; color: {MARINO}; font-weight: 700; }}
+#textoAyuda {{ background: white; border: 1px solid {BORDE}; border-radius: 8px; }}
 
 /* Campos */
 QLineEdit, QSpinBox, QComboBox, QDateEdit {{

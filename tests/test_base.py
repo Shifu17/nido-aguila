@@ -112,7 +112,24 @@ def test_valores_iniciales(con):
     assert cats[-1]["nombre"] == "Femenil" and cats[-1]["anio_desde"] is None
     assert all(c["cuota"] == 60000 for c in cats)
     tipos = {r[0] for r in con.execute("SELECT tipo FROM conceptos")}
-    assert tipos == {"mensualidad", "inscripcion", "uniforme"}
+    assert tipos == {"mensualidad", "inscripcion", "uniforme", "otro"}   # otro: el del recargo
+
+
+def test_valores_de_fabrica_de_la_migracion_7(tmp_path):
+    """Regla del club: vence el día 5; $50 de recargo del 6 al 15 y otros $50 del 16 en adelante."""
+    c = abrir(tmp_path / "nueva.db")
+    try:
+        valores = {f[0]: f[1] for f in c.execute("SELECT clave, valor FROM ajustes")}
+        assert valores["dia_vencimiento"] == "5"
+        assert (valores["recargo_activo"], valores["recargo_dia1"], valores["recargo_monto1"],
+                valores["recargo_dia2"], valores["recargo_monto2"]) == ("1", "6", "5000", "16", "5000")
+        assert len(valores["recargo_desde"]) == 7
+        concepto = c.execute("SELECT nombre FROM conceptos WHERE id=?", (int(valores["concepto_recargo"]),)).fetchone()
+        assert concepto[0] == "Recargo por pago tardío"
+        assert [f[0] for f in c.execute("SELECT nombre FROM tipos_documento ORDER BY orden")][:2] == [
+            "Acta de nacimiento", "CURP"]
+    finally:
+        c.close()
 
 
 def test_solo_un_concepto_de_mensualidad(con):

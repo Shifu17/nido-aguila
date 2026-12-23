@@ -4,6 +4,7 @@ Todo lo que cambia se hace solo con sesión de administrador y queda en la bitá
 """
 from __future__ import annotations
 
+import re
 import shutil
 import sqlite3
 from dataclasses import dataclass, replace
@@ -74,6 +75,10 @@ def guardar_general(con: sqlite3.Connection, por: Sesion, club_nombre: str,
         raise ErrorUsuario("El día de vencimiento debe ser del 1 al 28 (así existe en todos los meses).")
     if not 0 <= dias_aviso <= 15:
         raise ErrorUsuario("Los días de aviso deben ser de 0 a 15.")
+    recargos = leer_recargos(con)
+    if recargos.activo and dia_vencimiento >= recargos.dia1:
+        raise ErrorUsuario(f"El primer recargo empieza el día {recargos.dia1}: la mensualidad debe vencer antes. "
+                           "Cambia primero los días de los recargos.")
     with transaccion(con):
         antes = leer_general(con)
         domicilio = antes.domicilio if domicilio is None else " ".join(domicilio.split())
@@ -276,8 +281,18 @@ class Concepto:
     activo: bool = True
 
 
+def concepto_recargo_id(con: sqlite3.Connection) -> int:
+    """El concepto de los recargos por pago tardío (lo crea la migración 7; no aparece en las listas)."""
+    valor = _valores(con).get("concepto_recargo")
+    if not valor:
+        raise ErrorUsuario("Falta el concepto de recargos. Vuelve a instalar el programa.")
+    return int(valor)
+
+
 def listar_conceptos(con: sqlite3.Connection, solo_activos: bool = False) -> list[Concepto]:
-    sql = ("SELECT * FROM conceptos" + (" WHERE activo=1" if solo_activos else "")
+    """Los conceptos que el club maneja en Ajustes (sin el de recargos, que sale de su propia sección)."""
+    recargo = _valores(con).get("concepto_recargo", "0")
+    sql = ("SELECT * FROM conceptos WHERE id<>" + str(int(recargo)) + (" AND activo=1" if solo_activos else "")
            + " ORDER BY CASE tipo WHEN 'mensualidad' THEN 0 WHEN 'inscripcion' THEN 1"
              " WHEN 'uniforme' THEN 2 ELSE 3 END, nombre")
     return [Concepto(f["id"], f["nombre"], f["tipo"], f["precio"], bool(f["aplica_descuentos"]), bool(f["activo"]))
@@ -321,3 +336,126 @@ def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
         if antes["precio"] != precio:
             registrar(con, por, "cambio de precio", f"{nombre}: {formato(antes['precio'])} → {formato(precio)}")
         return c.id
+
+
+# --- Recargos por pago tardío ----------------------------------------------------------
+
+@dataclass(frozen=True)
+class Recargos:
+    """Del 1 al día de vencimiento se paga la cuota; desde `dia1`, `monto1` de recargo; desde `dia2`, otro `monto2`.
+
+    Solo para mensualidades de `desde` ('AAAA-MM') en adelante. Montos en centavos.
+    """
+    activo: bool
+    dia1: int
+    monto1: int
+    dia2: int
+    monto2: int
+    desde: str
+
+
+def leer_recargos(con: sqlite3.Connection) -> Recargos:
+    v = _valores(con)
+    return Recargos(v.get("recargo_activo", "0") == "1", int(v.get("recargo_dia1", "6")),
+                    int(v.get("recargo_monto1", "0")), int(v.get("recargo_dia2", "16")),
+                    int(v.get("recargo_monto2", "0")), v.get("recargo_desde", "2027-01"))
+
+
+def guardar_recargos(con: sqlite3.Connection, por: Sesion, r: Recargos) -> None:
+    requiere_admin(por)
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", r.desde or ""):
+        raise ErrorUsuario("El mes desde el que se cobran recargos no es válido.")
+    if r.monto1 < 0 or r.monto2 < 0:
+        raise ErrorUsuario("El recargo no puede ser negativo.")
+    vence = leer_general(con).dia_vencimiento
+    if not vence < r.dia1 <= 28:
+        raise ErrorUsuario(f"El primer recargo debe empezar después del día de vencimiento (el {vence}) "
+                           "y a más tardar el día 28.")
+    if not r.dia1 < r.dia2 <= 28:
+        raise ErrorUsuario("El segundo recargo debe empezar después del primero y a más tardar el día 28.")
+    with transaccion(con):
+        antes = leer_recargos(con)
+        for clave, valor in (("recargo_activo", "1" if r.activo else "0"), ("recargo_dia1", str(r.dia1)),
+                             ("recargo_monto1", str(r.monto1)), ("recargo_dia2", str(r.dia2)),
+                             ("recargo_monto2", str(r.monto2)), ("recargo_desde", r.desde)):
+            _poner(con, clave, valor)
+        if antes != r:
+            estado = "activos" if r.activo else "apagados"
+            registrar(con, por, "cambio de recargos",
+                      f"{estado}: día {r.dia1} {formato(r.monto1)}, día {r.dia2} {formato(r.monto2)}, "
+                      f"desde {r.desde}")
+
+
+def texto_recargos(r: Recargos, dia_vencimiento: int) -> str:
+    """'Del 1 al 5: cuota normal. Del 6 al 15: $50.00 de recargo. Del 16 a fin de mes: otros $50.00.'"""
+    if not r.activo:
+        return "Sin recargos por pago tardío."
+    partes = [f"Del 1 al {dia_vencimiento}: cuota normal."]
+    if r.monto1:
+        partes.append(f"Del {r.dia1} al {r.dia2 - 1}: {formato(r.monto1)} de recargo.")
+    if r.monto2:
+        partes.append(f"Del {r.dia2} a fin de mes: {'otros ' if r.monto1 else ''}{formato(r.monto2)}.")
+    return " ".join(partes)
+
+
+# --- Grupos de una categoría ----------------------------------------------------------
+
+@dataclass(frozen=True)
+class Grupo:
+    id: int | None
+    categoria_id: int
+    nombre: str
+    entrenador: str = ""
+    horario: str = ""
+    activo: bool = True
+    categoria: str = ""      # nombre de la categoría (solo para mostrar)
+
+    @property
+    def nombre_completo(self) -> str:
+        return f"{self.categoria} · {self.nombre}" if self.categoria else self.nombre
+
+
+def listar_grupos(con: sqlite3.Connection, categoria_id: int | None = None,
+                  solo_activos: bool = False) -> list[Grupo]:
+    sql = ("SELECT g.*, c.nombre AS categoria FROM grupos g JOIN categorias c ON c.id=g.categoria_id WHERE 1=1"
+           + (" AND g.categoria_id=?" if categoria_id is not None else "")
+           + (" AND g.activo=1" if solo_activos else "") + " ORDER BY c.orden, c.nombre, g.nombre")
+    filas = con.execute(sql, (categoria_id,) if categoria_id is not None else ())
+    return [Grupo(f["id"], f["categoria_id"], f["nombre"], f["entrenador"] or "", f["horario"] or "",
+                  bool(f["activo"]), f["categoria"]) for f in filas]
+
+
+def guardar_grupo(con: sqlite3.Connection, por: Sesion, g: Grupo) -> int:
+    """Crea (id=None) o modifica un grupo. No se borran: se desactivan."""
+    requiere_admin(por)
+    nombre = " ".join(g.nombre.split())
+    if not nombre:
+        raise ErrorUsuario("Escribe el nombre del grupo (por ejemplo «A» o «Tarde»).")
+    entrenador, horario = " ".join(g.entrenador.split()), " ".join(g.horario.split())
+    with transaccion(con):
+        categoria = con.execute("SELECT nombre FROM categorias WHERE id=?", (g.categoria_id,)).fetchone()
+        if categoria is None:
+            raise ErrorUsuario("Elige la categoría del grupo.")
+        try:
+            if g.id is None:
+                nuevo = con.execute("INSERT INTO grupos (categoria_id, nombre, entrenador, horario, activo)"
+                                    " VALUES (?,?,?,?,?)",
+                                    (g.categoria_id, nombre, entrenador or None, horario or None,
+                                     int(g.activo))).lastrowid
+                assert nuevo is not None
+                registrar(con, por, "alta de grupo", f"{categoria[0]} · {nombre}")
+                return nuevo
+            antes = con.execute("SELECT * FROM grupos WHERE id=?", (g.id,)).fetchone()
+            if antes is None:
+                raise ErrorUsuario("El grupo no existe.")
+            if antes["categoria_id"] != g.categoria_id:
+                raise ErrorUsuario("Un grupo no se cambia de categoría: crea uno nuevo en la otra categoría.")
+            con.execute("UPDATE grupos SET nombre=?, entrenador=?, horario=?, activo=? WHERE id=?",
+                        (nombre, entrenador or None, horario or None, int(g.activo), g.id))
+        except sqlite3.IntegrityError:
+            raise ErrorUsuario(f"La categoría {categoria[0]} ya tiene un grupo llamado «{nombre}».") from None
+        if bool(antes["activo"]) != g.activo:
+            registrar(con, por, "grupo activado" if g.activo else "grupo desactivado", f"{categoria[0]} · {nombre}")
+        elif antes["nombre"] != nombre:
+            registrar(con, por, "cambio de grupo", f"{categoria[0]}: {antes['nombre']} → {nombre}")
+        return g.id

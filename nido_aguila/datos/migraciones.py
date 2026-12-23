@@ -361,6 +361,74 @@ M006_RECUPERACION = """
 ALTER TABLE usuarios ADD COLUMN recuperacion_hash TEXT;
 """
 
+M007_CURP_GRUPOS_RECARGOS_DOCUMENTOS = """
+-- CURP del jugador: opcional (los que ya estaban no la tienen), pero no se repite.
+ALTER TABLE jugadores ADD COLUMN curp TEXT;
+CREATE UNIQUE INDEX ux_jugadores_curp ON jugadores (curp) WHERE curp IS NOT NULL;
+
+-- Una categoría puede tener varios grupos (por ejemplo «2015 A» y «2015 B», con su entrenador y horario).
+-- La cuota sigue siendo la de la categoría.
+CREATE TABLE grupos (
+  id INTEGER PRIMARY KEY,
+  categoria_id INTEGER NOT NULL REFERENCES categorias(id),
+  nombre TEXT NOT NULL COLLATE NOCASE,
+  entrenador TEXT,
+  horario TEXT,
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+  UNIQUE (categoria_id, nombre)
+);
+ALTER TABLE jugadores ADD COLUMN grupo_id INTEGER REFERENCES grupos(id);
+CREATE INDEX ix_jugadores_grupo ON jugadores (grupo_id);
+
+-- Recargos por pago tardío de la mensualidad. Cada recargo es un cargo más (se cobra y se cancela como
+-- cualquiera); esta tabla dice de qué mensualidad es y si es el primero o el segundo. Una mensualidad
+-- tiene a lo más un recargo de cada nivel, aunque se cancele (cancelarlo = perdonarlo, no se vuelve a crear).
+CREATE TABLE recargos (
+  cargo_id INTEGER PRIMARY KEY REFERENCES cargos(id),
+  mensualidad_id INTEGER NOT NULL REFERENCES cargos(id),
+  nivel INTEGER NOT NULL CHECK (nivel IN (1, 2)),
+  UNIQUE (mensualidad_id, nivel)
+);
+CREATE TRIGGER recargos_no_se_borran BEFORE DELETE ON recargos
+BEGIN SELECT RAISE(ABORT, 'Los recargos no se borran: se cancela su cargo con motivo.'); END;
+CREATE TRIGGER recargos_no_se_modifican BEFORE UPDATE ON recargos
+BEGIN SELECT RAISE(ABORT, 'Los recargos no se modifican.'); END;
+
+INSERT OR IGNORE INTO conceptos (nombre, tipo, precio, aplica_descuentos) VALUES ('Recargo por pago tardío', 'otro', 0, 0);
+INSERT INTO ajustes (clave, valor)
+  SELECT 'concepto_recargo', id FROM conceptos WHERE nombre = 'Recargo por pago tardío';
+-- Regla del club: del 1 al 5 se paga la cuota normal; del 6 al 15, $50 de recargo; del 16 a fin de mes, otros $50.
+-- Empiezan con las mensualidades del mes siguiente a la actualización (se cambia en Ajustes).
+INSERT INTO ajustes (clave, valor) VALUES
+  ('recargo_activo', '1'),
+  ('recargo_dia1', '6'), ('recargo_monto1', '5000'),
+  ('recargo_dia2', '16'), ('recargo_monto2', '5000'),
+  ('recargo_desde', strftime('%Y-%m', 'now', 'localtime', 'start of month', '+1 month'));
+UPDATE ajustes SET valor = '5' WHERE clave = 'dia_vencimiento' AND CAST(valor AS INTEGER) > 5;
+
+-- Documentos de cada jugador: cuáles entregó y, si se escaneó, el archivo (en la carpeta de datos,
+-- subcarpeta documentos/jugadores).
+CREATE TABLE tipos_documento (
+  id INTEGER PRIMARY KEY,
+  nombre TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  orden INTEGER NOT NULL DEFAULT 0,
+  activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+);
+INSERT INTO tipos_documento (nombre, orden) VALUES
+  ('Acta de nacimiento', 1), ('CURP', 2), ('Comprobante de domicilio', 3), ('INE del tutor', 4),
+  ('Fotografía', 5);
+
+CREATE TABLE documentos (
+  jugador_id INTEGER NOT NULL REFERENCES jugadores(id),
+  tipo_id INTEGER NOT NULL REFERENCES tipos_documento(id),
+  entregado TEXT NOT NULL,          -- fecha en que lo entregó
+  archivo TEXT,                     -- nombre del archivo escaneado (opcional)
+  registrado TEXT NOT NULL,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  PRIMARY KEY (jugador_id, tipo_id)
+);
+"""
+
 MIGRACIONES: list[tuple[int, str, str]] = [
     (1, "inicial", M001_INICIAL),
     (2, "segundo teléfono del tutor", M002_TUTORES),
@@ -368,4 +436,5 @@ MIGRACIONES: list[tuple[int, str, str]] = [
     (4, "avisos por WhatsApp", M004_AVISOS),
     (5, "uniformes y utilería", M005_UNIFORMES_UTILERIA),
     (6, "código de recuperación", M006_RECUPERACION),
+    (7, "CURP, grupos, recargos y documentos", M007_CURP_GRUPOS_RECARGOS_DOCUMENTOS),
 ]

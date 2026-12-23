@@ -24,7 +24,7 @@ NARANJA = "#c43d12"         # por vencer, abonado, prestado (el naranja del bal√
 FONDO = "#f4f6f9"
 TARJETA = "#ffffff"
 TEXTO = "#1b2533"
-SUAVE = "#6b7686"
+SUAVE = "#566173"           # texto secundario (contraste de 6 a 1 sobre blanco)
 BORDE = "#dde2ea"
 VERDE = "#1e8e5a"
 

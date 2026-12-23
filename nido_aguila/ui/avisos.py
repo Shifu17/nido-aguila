@@ -6,18 +6,19 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QSpinBox,
-                               QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
+                               QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from nido_aguila.servicios import avisos
+from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios.ajustes import leer_general
 from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import telefono_texto
 from nido_aguila.servicios.tiempo import de_iso, fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
-from nido_aguila.ui.comun import (CampoFecha, ajustar_columnas, aviso, barra, boton, caja_pestana, celda, confirmar,
-                                  dato_seleccionado, encabezado, error, etiqueta, tabla)
+from nido_aguila.ui.comun import (CampoFecha, Navegador, ajustar_columnas, aviso, barra, boton, caja_pestana, celda,
+                                  confirmar, dato_seleccionado, encabezado, error, etiqueta, paso, tabla)
 from nido_aguila.ui.documentos import abrir_enlace
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
 
@@ -61,7 +62,8 @@ class EditorMensaje(QWidget):
                              "revísalo ahí y presiona enviar.", "ayuda")
         self.abrir = boton("Abrir WhatsApp", "primario")
         self.copiar = boton("Copiar mensaje")
-        self.original = boton("Volver al texto original")
+        self.original = boton("Texto original")
+        self.original.setToolTip("Quita los cambios y vuelve al mensaje de la plantilla")
         self.abrir.clicked.connect(self._abrir)
         self.copiar.clicked.connect(self._copiar)
         self.original.clicked.connect(lambda: self.poner(self.aviso))
@@ -134,14 +136,30 @@ class DialogoAviso(QDialog):
 # --- Por enviar ---------------------------------------------------------------------------------
 
 class PestanaEnviar(QWidget):
-    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+    """Dos pasos: a quién avisar (vence pronto o ya venció) y revisar su mensaje para enviarlo."""
+
+    BOTONES = {"recordatorio": "Vence pronto", "adeudo": "Ya venció"}
+
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion, nav: Navegador | None = None) -> None:
         super().__init__()
-        self.con, self.sesion = con, sesion
+        self.con, self.sesion, self.nav = con, sesion, nav
         caja = caja_pestana(self)
         fila = QHBoxLayout()
-        self.tipo = QComboBox()
-        self.tipo.addItem("Recordatorio: vence pronto", "recordatorio")
-        self.tipo.addItem("Adeudo: ya venció", "adeudo")
+        fila.setSpacing(8)
+        fila.addWidget(paso(1, "¿A quién avisar?"))
+        fila.addSpacing(6)
+        self.grupo = QButtonGroup(self)
+        self.tipos = {tipo: boton(texto, "opcion") for tipo, texto in self.BOTONES.items()}
+        for b in self.tipos.values():
+            b.setCheckable(True)
+            self.grupo.addButton(b)
+            fila.addWidget(b)
+        self.tipos["recordatorio"].setToolTip("Recordatorio a quien todavía está a tiempo de pagar")
+        self.tipos["adeudo"].setToolTip("Aviso de adeudo a quien ya se le pasó la fecha")
+        self.tipos["recordatorio"].setChecked(True)
+        fila.addStretch()
+        caja.addLayout(fila)
+        fila = QHBoxLayout()
         self.dias = QSpinBox()
         self.dias.setRange(0, 31)
         self.dias.setSuffix(" días")
@@ -153,10 +171,10 @@ class PestanaEnviar(QWidget):
         self.ocultar = QCheckBox("Ocultar a los ya avisados")
         self.ocultar.setToolTip("Recordatorio: ya se avisó de este vencimiento. Adeudo: se avisó en los últimos "
                                 f"{avisos.REPETIR_ADEUDO_DIAS} días.")
-        self.tipo.currentIndexChanged.connect(self.cargar)
+        self.grupo.buttonClicked.connect(lambda _b: self.cargar())
         self.dias.valueChanged.connect(self.cargar)
         self.ocultar.toggled.connect(self.cargar)
-        for w in (self.tipo, self.etiqueta_dias, self.dias, self.ocultar):
+        for w in (self.etiqueta_dias, self.dias, self.ocultar):
             fila.addWidget(w)
         fila.addStretch()
         self.resumen = etiqueta("", "contador")
@@ -171,12 +189,44 @@ class PestanaEnviar(QWidget):
         cuerpo.addWidget(self.tabla, 3)
         self.editor = EditorMensaje(con, sesion)
         self.editor.enviado.connect(self._enviado)
-        cuerpo.addWidget(self.editor, 2)
+        derecha = QVBoxLayout()
+        derecha.setSpacing(8)
+        fila = QHBoxLayout()
+        fila.addWidget(paso(2, "Revisa el mensaje y envíalo"), 1)
+        self.cobrar = boton("Cobrar")
+        self.cobrar.setToolTip("Ir a cobrarle a esta familia")
+        self.cobrar.clicked.connect(self._cobrar)
+        self.cobrar.setVisible(nav is not None)
+        fila.addWidget(self.cobrar)
+        derecha.addLayout(fila)
+        derecha.addWidget(self.editor, 1)
+        cuerpo.addLayout(derecha, 2)
         caja.addLayout(cuerpo, 1)
         self.cargar()
 
     def tipo_elegido(self) -> str:
-        return self.tipo.currentData() or "recordatorio"
+        return next((t for t, b in self.tipos.items() if b.isChecked()), "recordatorio")
+
+    def poner_tipo(self, tipo: str) -> None:
+        self.tipos[tipo].setChecked(True)
+        self.cargar()
+
+    def elegir_familia(self, tutor_id: int) -> bool:
+        """Busca a la familia primero en lo vencido y luego en lo que vence pronto. False si no está."""
+        self.ocultar.setChecked(False)
+        for tipo in ("adeudo", "recordatorio"):
+            self.poner_tipo(tipo)
+            for f in range(self.tabla.rowCount()):
+                a = self._aviso(f)
+                if a is not None and a.tutor_id == tutor_id:
+                    self.tabla.selectRow(f)
+                    return True
+        return False
+
+    def _cobrar(self) -> None:
+        a = self.editor.aviso
+        if self.nav is not None and a is not None:
+            self.nav.cobrar_a(a.tutor_id)
 
     def cargar(self, *_args, elegir: int | None = None) -> None:
         tipo = self.tipo_elegido()
@@ -184,7 +234,11 @@ class PestanaEnviar(QWidget):
         self.etiqueta_dias.setVisible(recordatorio)
         self.dias.setVisible(recordatorio)
         al = hoy()
-        lista = avisos.pendientes(self.con, tipo, al, self.dias.value() if recordatorio else None)
+        listas = {"recordatorio": avisos.pendientes(self.con, "recordatorio", al, self.dias.value()),
+                  "adeudo": avisos.pendientes(self.con, "adeudo", al)}
+        for t, b in self.tipos.items():        # el número: familias que faltan por avisar
+            b.setText(f"{self.BOTONES[t]} ({sum(1 for a in listas[t] if not a.ya_avisado)})")
+        lista = listas[tipo]
         por_avisar = [a for a in lista if not a.ya_avisado]
         mostrar = por_avisar if self.ocultar.isChecked() else lista
         color = NARANJA if recordatorio else ROJO
@@ -231,6 +285,7 @@ class PestanaEnviar(QWidget):
     def _elegir(self) -> None:
         a = dato_seleccionado(self.tabla)
         self.editor.poner(a if isinstance(a, avisos.Aviso) else None)
+        self.cobrar.setEnabled(self.editor.aviso is not None)
 
     def _enviado(self, a: avisos.Aviso) -> None:
         # La familia queda marcada y se pasa sola a la siguiente que falta.
@@ -239,6 +294,7 @@ class PestanaEnviar(QWidget):
         self.cargar(elegir=fila)
 
     def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
+        cg.aplicar_recargos(self.con, self.sesion)        # el aviso de adeudo ya los incluye
         self.cargar()
         super().showEvent(evento)
 
@@ -406,14 +462,14 @@ class PestanaPlantillas(QWidget):
 
 
 class PaginaAvisos(QWidget):
-    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion, nav: Navegador | None = None) -> None:
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
         encabezado(caja, "Avisos por WhatsApp",
-                   "Recordatorio antes del vencimiento y aviso de adeudo, con el mensaje listo para enviar.")
+                   "Elige a la familia, revisa su mensaje y envíalo. Ya va escrito.", "avisos")
         self.pestanas = QTabWidget()
-        self.enviar = PestanaEnviar(con, sesion)
+        self.enviar = PestanaEnviar(con, sesion, nav)
         self.enviados = PestanaEnviados(con, sesion)
         self.plantillas = PestanaPlantillas(con, sesion)
         self.pestanas.addTab(self.enviar, "Por enviar")
@@ -431,4 +487,10 @@ class PaginaAvisos(QWidget):
 
     def mostrar(self, tipo: str) -> None:
         self.pestanas.setCurrentWidget(self.enviar)
-        self.enviar.tipo.setCurrentIndex(self.enviar.tipo.findData(tipo))
+        self.enviar.poner_tipo(tipo)
+
+    def avisar_a(self, tutor_id: int) -> None:
+        """Desde Cobrar: abre el mensaje de esa familia."""
+        self.pestanas.setCurrentWidget(self.enviar)
+        if not self.enviar.elegir_familia(tutor_id):
+            aviso(self, "Esa familia no tiene pagos vencidos ni por vencer en los próximos días.")

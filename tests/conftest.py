@@ -18,6 +18,10 @@ AHORA = "2026-12-02 10:00:00"
 @pytest.fixture
 def con(tmp_path) -> Iterator[sqlite3.Connection]:
     c = abrir(tmp_path / "club.db")
+    # Las pruebas anteriores a la migración 7 cuentan con el vencimiento del día 10 y sin recargos
+    # automáticos; las de recargos los encienden (test_recargos.py) y test_base revisa los valores de fábrica.
+    c.execute("UPDATE ajustes SET valor='10' WHERE clave='dia_vencimiento'")
+    c.execute("UPDATE ajustes SET valor='0' WHERE clave='recargo_activo'")
     yield c
     c.close()
 

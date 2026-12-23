@@ -26,7 +26,7 @@ class PaginaAjustes(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Ajustes", "Datos del club, cuotas, descuentos, conceptos de cobro, usuarios y respaldos.")
+        encabezado(caja, "Ajustes", "Datos del club, cuotas, descuentos, conceptos de cobro, usuarios y respaldos.", "ajustes")
         self.pestanas = QTabWidget()
         self.general = PestanaGeneral(con, sesion)
         self.categorias = PestanaCategorias(con, sesion)

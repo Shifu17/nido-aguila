@@ -371,7 +371,7 @@ class PaginaUtileria(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Utilería", "Existencias, préstamos y aviso cuando quedan menos del mínimo.")
+        encabezado(caja, "Utilería", "Existencias, préstamos y aviso cuando quedan menos del mínimo.", "utileria")
         self.pestanas = QTabWidget()
         self.articulos = PestanaArticulos(con, sesion)
         self.prestamos = PestanaPrestamos(con, sesion)

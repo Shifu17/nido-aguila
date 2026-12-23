@@ -27,6 +27,10 @@ class Navegador(Protocol):
 
     def ver_jugador(self, texto: str) -> None: ...
 
+    def avisar_a(self, tutor_id: int) -> None: ...
+
+    def ver_bajas(self) -> None: ...
+
 
 def error(padre: QWidget | None, mensaje: str) -> None:
     QMessageBox.warning(padre, "Nido Águila", mensaje)
@@ -230,7 +234,43 @@ def caja_pestana(w: QWidget) -> QVBoxLayout:
     return caja
 
 
-def encabezado(caja: QVBoxLayout, titulo: str, subtitulo: str) -> None:
-    caja.setContentsMargins(32, 28, 32, 28)
-    caja.addWidget(etiqueta(titulo, "titulo"))
+def boton_ayuda(clave: str) -> QPushButton:
+    """«? Ayuda»: abre la guía en el tema de esa pantalla (la ventana principal es la que la muestra)."""
+    b = boton("?  Ayuda", "ayudaPagina")
+    b.setToolTip("Cómo se usa esta pantalla, paso a paso (F1)")
+
+    def abrir() -> None:
+        mostrar = getattr(b.window(), "mostrar_ayuda", None)
+        if mostrar is not None:
+            mostrar(clave)
+
+    b.clicked.connect(abrir)
+    return b
+
+
+def encabezado(caja: QVBoxLayout, titulo: str, subtitulo: str, ayuda: str = "") -> None:
+    """Título de una página; con `ayuda` (clave del tema), el botón de ayuda a la derecha."""
+    caja.setContentsMargins(28, 20, 28, 20)
+    fila = QHBoxLayout()
+    fila.addWidget(etiqueta(titulo, "titulo"), 1)
+    if ayuda:
+        fila.addWidget(boton_ayuda(ayuda))
+    caja.addLayout(fila)
     caja.addWidget(etiqueta(subtitulo, "subtitulo"))
+
+
+def paso(numero: int, texto: str) -> QWidget:
+    """Título de un paso: el número en un círculo y qué se hace."""
+    w = QWidget()
+    fila = QHBoxLayout(w)
+    fila.setContentsMargins(0, 0, 0, 0)
+    fila.setSpacing(10)
+    n = etiqueta(str(numero), "pasoNumero")
+    n.setFixedSize(26, 26)
+    n.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    t = etiqueta(texto, "titulo2")
+    t.setWordWrap(False)
+    fila.addWidget(n)
+    fila.addWidget(t)
+    fila.addStretch()
+    return w

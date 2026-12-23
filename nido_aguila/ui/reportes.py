@@ -88,7 +88,7 @@ class PaginaReportes(QWidget):
         self.reporte: reportes.Reporte | None = None
         caja = QVBoxLayout(self)
         encabezado(caja, "Reportes", "Elige el reporte y las fechas; se puede guardar en Excel o en PDF para "
-                   "imprimirlo." if sesion.es_admin else "Tu corte de caja del día, para entregar el efectivo.")
+                   "imprimirlo." if sesion.es_admin else "Tu corte de caja del día, para entregar el efectivo.", "reportes")
 
         self.tipo = QComboBox()
         for clave, nombre in reportes.REPORTES.items():

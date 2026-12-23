@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from nido_aguila.servicios import cargos as cg
@@ -61,6 +61,7 @@ class AdeudoFamilia:
     saldo: int
     cargos: int
     desde: date            # la fecha de vencimiento más antigua de esos cargos
+    vencido: int = 0       # de ese saldo, lo que ya venció (solo en `familias_con_adeudo`)
 
 
 def _mes(al: date) -> tuple[str, str]:
@@ -120,7 +121,7 @@ def _por_familia(con: sqlite3.Connection, lista: list[cg.Cargo]) -> list[AdeudoF
         hijos = list(dict.fromkeys(c.jugador for c in suyos))
         t = tutores[tutor_id]
         resultado.append(AdeudoFamilia(tutor_id, t["nombre"], t["telefono"], hijos, sum(c.saldo for c in suyos),
-                                       len(suyos), min(fechas)))
+                                       len(suyos), min(fechas, default=hoy())))
     return resultado
 
 
@@ -148,3 +149,41 @@ def proximos_vencimientos(con: sqlite3.Connection, al: date | None = None,
     dias = leer_general(con).dias_aviso if dias is None else dias
     proximos = cargos_por_vencer(con, al, dias)
     return sorted(_por_familia(con, proximos), key=lambda a: (a.desde, a.tutor))
+
+
+def familias_con_adeudo(con: sqlite3.Connection, al: date | None = None) -> list[AdeudoFamilia]:
+    """Todas las familias que deben algo, vencido o no (para elegir a quién cobrarle): primero lo vencido."""
+    al = al or hoy()
+    familias = _por_familia(con, [c for c in cg.cargos_vigentes(con) if c.saldo])
+    vencido = {a.tutor_id: a.saldo for a in adeudos_vencidos(con, al)}
+    familias = [replace(a, vencido=vencido.get(a.tutor_id, 0)) for a in familias]
+    return sorted(familias, key=lambda a: (-a.vencido, a.desde, a.tutor))
+
+
+@dataclass(frozen=True)
+class BajaConAdeudo:
+    jugador_id: int
+    numero: int
+    jugador: str
+    tutor_id: int
+    tutor: str
+    telefono: str
+    saldo: int
+    fecha_baja: str | None
+
+
+def bajas_con_adeudo(con: sqlite3.Connection) -> list[BajaConAdeudo]:
+    """Jugadores dados de baja que todavía deben algo, del que más debe al que menos."""
+    saldos: dict[int, int] = defaultdict(int)
+    for c in cg.cargos_vigentes(con):
+        if c.saldo:
+            saldos[c.jugador_id] += c.saldo
+    resultado = []
+    for f in con.execute("SELECT j.id, j.numero, j.nombre, j.tutor_id, t.nombre AS tutor, t.telefono,"
+                         " (SELECT MAX(fecha) FROM movimientos_jugador m WHERE m.jugador_id=j.id AND m.tipo='baja')"
+                         " AS fecha_baja FROM jugadores j JOIN tutores t ON t.id=j.tutor_id"
+                         " WHERE j.estatus='baja'"):
+        if saldos.get(f["id"]):
+            resultado.append(BajaConAdeudo(f["id"], f["numero"], f["nombre"], f["tutor_id"], f["tutor"],
+                                           f["telefono"], saldos[f["id"]], f["fecha_baja"]))
+    return sorted(resultado, key=lambda b: (-b.saldo, b.jugador))

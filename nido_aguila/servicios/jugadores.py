@@ -25,6 +25,9 @@ MOTIVOS_BAJA = ["Dejó de asistir", "Cambio de domicilio", "Cambio de club", "Le
 ANIO_MINIMO = 1990
 MAX_NUMERO = 99999
 _CORREO = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+# CURP: 4 letras, fecha AAMMDD, sexo (H, M o X), entidad (2 letras), 3 consonantes, homoclave y dígito.
+_CURP = re.compile(r"[A-Z][AEIOUX][A-Z]{2}(\d{2})(\d{2})(\d{2})[HMX][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}([0-9A-Z])\d")
+_IGUAL = object()   # valor por omisión de editar_jugador: deja el dato como estaba
 
 
 def _requiere_sesion(por: Sesion | None) -> Sesion:
@@ -94,6 +97,55 @@ class ResumenTutor:
     @property
     def hijos_activos(self) -> int:
         return len(self.activos)
+
+
+# --- CURP ----------------------------------------------------------------------------
+
+def normalizar_curp(texto: str | None, fecha_nac: date | None = None) -> str | None:
+    """Mayúsculas y sin espacios; revisa la forma y que la fecha que trae coincida con el nacimiento.
+
+    None si viene vacía (la CURP es opcional: hay jugadores que todavía no la entregan).
+    """
+    curp = re.sub(r"\s|-", "", texto or "").upper()
+    if not curp:
+        return None
+    if len(curp) != 18:
+        raise ErrorUsuario(f"La CURP tiene 18 letras y números (escribiste {len(curp)}).")
+    m = _CURP.fullmatch(curp)
+    if m is None:
+        raise ErrorUsuario(f"La CURP {curp} no tiene la forma correcta. Revísala con el acta o la constancia.")
+    aa, mm, dd, siglo = m.groups()
+    anio = (2000 if siglo.isalpha() else 1900) + int(aa)
+    try:
+        en_curp = date(anio, int(mm), int(dd))
+    except ValueError:
+        raise ErrorUsuario(f"La fecha de la CURP {curp} no existe. Revísala.") from None
+    if fecha_nac is not None and en_curp != fecha_nac:
+        raise ErrorUsuario(f"La CURP dice que nació el {fecha_corta(en_curp)}, pero la fecha de nacimiento es "
+                           f"{fecha_corta(fecha_nac)}. Revisa cuál está mal.")
+    return curp
+
+
+def _curp_libre(con: sqlite3.Connection, curp: str | None, excepto: int | None = None) -> None:
+    if curp is None:
+        return
+    f = con.execute("SELECT nombre, numero FROM jugadores WHERE curp=? AND id IS NOT ?", (curp, excepto)).fetchone()
+    if f:
+        raise ErrorUsuario(f"La CURP {curp} ya es de {f['nombre']} (número {f['numero']}).")
+
+
+def _grupo_de(con: sqlite3.Connection, grupo_id: int | None, categoria_id: int) -> int | None:
+    """Revisa que el grupo sea de la categoría del jugador."""
+    if grupo_id is None:
+        return None
+    g = con.execute("SELECT g.categoria_id, g.nombre, g.activo, c.nombre AS categoria FROM grupos g"
+                    " JOIN categorias c ON c.id=g.categoria_id WHERE g.id=?", (grupo_id,)).fetchone()
+    if g is None:
+        raise ErrorUsuario("El grupo no existe.")
+    if g["categoria_id"] != categoria_id:
+        raise ErrorUsuario(f"El grupo «{g['nombre']}» es de la categoría {g['categoria']}: elige uno de su "
+                           "categoría o «Sin grupo».")
+    return grupo_id
 
 
 def _tutor(f: sqlite3.Row) -> Tutor:
@@ -207,6 +259,8 @@ class Jugador:
     categoria_id: int
     estatus: str
     fecha_alta: str
+    curp: str | None = None
+    grupo_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -216,6 +270,7 @@ class FilaJugador:
     categoria: str
     tutor: str
     telefono: str
+    grupo: str = ""
 
 
 @dataclass(frozen=True)
@@ -228,7 +283,7 @@ class Movimiento:
 
 def _jugador(f: sqlite3.Row) -> Jugador:
     return Jugador(f["id"], f["tutor_id"], f["numero"], f["nombre"], f["fecha_nac"], f["categoria_id"],
-                   f["estatus"], f["fecha_alta"])
+                   f["estatus"], f["fecha_alta"], f["curp"], f["grupo_id"])
 
 
 def obtener_jugador(con: sqlite3.Connection, jugador_id: int) -> Jugador:
@@ -249,15 +304,18 @@ def hijos_de(con: sqlite3.Connection, tutor_id: int, solo_activos: bool = False)
 
 
 def buscar_jugadores(con: sqlite3.Connection, texto: str = "", categoria_id: int | None = None,
-                     estatus: str | None = "activo") -> list[FilaJugador]:
-    """Busca por nombre del jugador o del tutor (sin importar acentos), número de jugador o teléfono."""
-    sql = ("SELECT j.*, c.nombre AS categoria, t.nombre AS tutor, t.telefono, t.telefono2"
+                     estatus: str | None = "activo", grupo_id: int | None = None) -> list[FilaJugador]:
+    """Busca por nombre del jugador o del tutor (sin importar acentos), número de jugador, teléfono o CURP."""
+    sql = ("SELECT j.*, c.nombre AS categoria, t.nombre AS tutor, t.telefono, t.telefono2, g.nombre AS grupo"
            " FROM jugadores j JOIN categorias c ON c.id=j.categoria_id JOIN tutores t ON t.id=j.tutor_id"
-           " WHERE 1=1")
+           " LEFT JOIN grupos g ON g.id=j.grupo_id WHERE 1=1")
     params: list[object] = []
     if categoria_id is not None:
         sql += " AND j.categoria_id=?"
         params.append(categoria_id)
+    if grupo_id is not None:
+        sql += " AND j.grupo_id=?"
+        params.append(grupo_id)
     if estatus is not None:
         sql += " AND j.estatus=?"
         params.append(estatus)
@@ -269,9 +327,10 @@ def buscar_jugadores(con: sqlite3.Connection, texto: str = "", categoria_id: int
             por_nombre = buscado in normalizar(f["nombre"]) or buscado in normalizar(f["tutor"])
             por_numero = buscado.lstrip("#") == str(f["numero"])
             por_telefono = len(digitos) >= 4 and any(digitos in (x or "") for x in (f["telefono"], f["telefono2"]))
-            if not (por_nombre or por_numero or por_telefono):
+            por_curp = len(buscado) >= 4 and f["curp"] is not None and buscado.upper() in f["curp"]
+            if not (por_nombre or por_numero or por_telefono or por_curp):
                 continue
-        resultado.append(FilaJugador(_jugador(f), f["categoria"], f["tutor"], f["telefono"]))
+        resultado.append(FilaJugador(_jugador(f), f["categoria"], f["tutor"], f["telefono"], f["grupo"] or ""))
     return resultado
 
 
@@ -319,8 +378,10 @@ def _no_duplicado(con: sqlite3.Connection, nombre: str, fecha_nac: date, excepto
 
 def inscribir_jugador(con: sqlite3.Connection, por: Sesion | None, tutor_id: int, nombre: str, fecha_nac: date,
                       categoria_id: int | None = None, numero: int | None = None,
-                      fecha_alta: date | None = None) -> int:
-    """Da de alta a un jugador. categoria_id=None la asigna por año; numero=None toma el siguiente."""
+                      fecha_alta: date | None = None, curp: str | None = None, grupo_id: int | None = None) -> int:
+    """Da de alta a un jugador. categoria_id=None la asigna por año; numero=None toma el siguiente.
+
+    La CURP es opcional; si se escribe, debe coincidir con la fecha de nacimiento y no repetirse."""
     por = _requiere_sesion(por)
     fecha_alta = fecha_alta or hoy()
     if fecha_alta > hoy():
@@ -332,12 +393,17 @@ def inscribir_jugador(con: sqlite3.Connection, por: Sesion | None, tutor_id: int
         if fecha_alta < fecha_nac:
             raise ErrorUsuario("La fecha de alta no puede ser anterior al nacimiento.")
         categoria = categoria_que_toca(con, fecha_nac, categoria_id)
+        assert categoria.id is not None
+        curp = normalizar_curp(curp, fecha_nac)
+        grupo_id = _grupo_de(con, grupo_id, categoria.id)
         _numero_libre(con, numero)
         _no_duplicado(con, nombre, fecha_nac)
+        _curp_libre(con, curp)
         nuevo = con.execute(
-            "INSERT INTO jugadores (tutor_id, numero, nombre, fecha_nac, categoria_id, estatus, fecha_alta, creado)"
-            " VALUES (?,?,?,?,?,'activo',?,?)",
-            (tutor_id, numero, nombre, iso(fecha_nac), categoria.id, iso(fecha_alta), ahora())).lastrowid
+            "INSERT INTO jugadores (tutor_id, numero, nombre, fecha_nac, categoria_id, estatus, fecha_alta, creado,"
+            " curp, grupo_id) VALUES (?,?,?,?,?,'activo',?,?,?,?)",
+            (tutor_id, numero, nombre, iso(fecha_nac), categoria.id, iso(fecha_alta), ahora(), curp,
+             grupo_id)).lastrowid
         assert nuevo is not None
         con.execute("INSERT INTO movimientos_jugador (jugador_id, tipo, fecha, usuario_id) VALUES (?,'alta',?,?)",
                     (nuevo, iso(fecha_alta), por.id))
@@ -346,8 +412,11 @@ def inscribir_jugador(con: sqlite3.Connection, por: Sesion | None, tutor_id: int
 
 
 def editar_jugador(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tutor_id: int, nombre: str,
-                   fecha_nac: date, categoria_id: int | None, numero: int) -> None:
-    """Corrige los datos de un jugador. La fecha de alta y el estatus cambian con baja y reingreso."""
+                   fecha_nac: date, categoria_id: int | None, numero: int, curp: object = _IGUAL,
+                   grupo_id: object = _IGUAL) -> None:
+    """Corrige los datos de un jugador. La fecha de alta y el estatus cambian con baja y reingreso.
+
+    curp y grupo_id: si no se pasan, se quedan como estaban (el grupo se quita si cambia de categoría)."""
     por = _requiere_sesion(por)
     with transaccion(con):
         antes = obtener_jugador(con, jugador_id)
@@ -360,11 +429,23 @@ def editar_jugador(con: sqlite3.Connection, por: Sesion | None, jugador_id: int,
         else:
             categoria = categoria_que_toca(con, fecha_nac, categoria_id)
             categoria_id, categoria_nombre = categoria.id, categoria.nombre
+        assert categoria_id is not None
+        nueva_curp = normalizar_curp(antes.curp if curp is _IGUAL else _texto_o_none(curp), fecha_nac)
+        if grupo_id is _IGUAL:
+            nuevo_grupo = antes.grupo_id if categoria_id == antes.categoria_id else None
+        else:
+            nuevo_grupo = _grupo_de(con, _entero_o_none(grupo_id), categoria_id)
         _numero_libre(con, numero, jugador_id)
         _no_duplicado(con, nombre, fecha_nac, jugador_id)
-        con.execute("UPDATE jugadores SET tutor_id=?, numero=?, nombre=?, fecha_nac=?, categoria_id=? WHERE id=?",
-                    (tutor_id, numero, nombre, iso(fecha_nac), categoria_id, jugador_id))
+        _curp_libre(con, nueva_curp, jugador_id)
+        con.execute("UPDATE jugadores SET tutor_id=?, numero=?, nombre=?, fecha_nac=?, categoria_id=?, curp=?,"
+                    " grupo_id=? WHERE id=?",
+                    (tutor_id, numero, nombre, iso(fecha_nac), categoria_id, nueva_curp, nuevo_grupo, jugador_id))
         cambios = []
+        if antes.curp != nueva_curp:
+            cambios.append(f"CURP → {nueva_curp or 'sin CURP'}")
+        if antes.grupo_id != nuevo_grupo:
+            cambios.append("cambio de grupo")
         if antes.numero != numero:
             cambios.append(f"número {antes.numero} → {numero}")
         if antes.nombre != nombre:
@@ -377,6 +458,14 @@ def editar_jugador(con: sqlite3.Connection, por: Sesion | None, jugador_id: int,
             cambios.append("cambio de tutor")
         if cambios:
             registrar(con, por, "cambio de datos de jugador", f"#{numero} {nombre}: " + "; ".join(cambios))
+
+
+def _texto_o_none(valor: object) -> str | None:
+    return valor if isinstance(valor, str) else None
+
+
+def _entero_o_none(valor: object) -> int | None:
+    return valor if isinstance(valor, int) else None
 
 
 def _ultimo_movimiento(con: sqlite3.Connection, jugador_id: int) -> date | None:
@@ -421,7 +510,10 @@ def reingresar(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, fec
         if ultimo and fecha < ultimo:
             raise ErrorUsuario(f"El reingreso no puede ser antes del {fecha_corta(ultimo)} (fecha de la baja).")
         categoria = categoria_que_toca(con, de_iso(j.fecha_nac), categoria_id)
-        con.execute("UPDATE jugadores SET estatus='activo', categoria_id=? WHERE id=?", (categoria.id, jugador_id))
+        # Si cambió de categoría (otra temporada), su grupo anterior ya no le corresponde.
+        grupo = j.grupo_id if categoria.id == j.categoria_id else None
+        con.execute("UPDATE jugadores SET estatus='activo', categoria_id=?, grupo_id=? WHERE id=?",
+                    (categoria.id, grupo, jugador_id))
         con.execute("INSERT INTO movimientos_jugador (jugador_id, tipo, fecha, motivo, usuario_id)"
                     " VALUES (?,'reingreso',?,?,?)", (jugador_id, iso(fecha), _limpio(motivo), por.id))
         registrar(con, por, "reingreso de jugador", f"#{j.numero} {j.nombre}, {categoria.nombre}")

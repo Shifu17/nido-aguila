@@ -7,20 +7,23 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit, QScrollArea,
-                               QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QScrollArea, QStackedWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from nido_aguila.servicios import ajustes, cobros, recibos
+from nido_aguila.servicios import ajustes, cobros, recibos, resumen
+from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios.cargos import Cargo
 from nido_aguila.servicios.dinero import a_centavos, formato
 from nido_aguila.servicios.errores import ErrorUsuario
+from nido_aguila.servicios.jugadores import normalizar, telefono_texto
 from nido_aguila.servicios.tiempo import fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
-from nido_aguila.ui.comun import (CampoDinero, CampoFecha, Formulario, ajustar_columnas, aviso, barra, boton,
-                                  caja_pestana, celda, confirmar, dato_seleccionado, encabezado, error, etiqueta,
-                                  tabla)
+from nido_aguila.ui.comun import (CampoDinero, CampoFecha, Formulario, Navegador, ajustar_columnas, aviso, barra,
+                                  boton, caja_pestana, celda, confirmar, dato_seleccionado, encabezado, error,
+                                  etiqueta, paso, tabla)
+from nido_aguila.ui.cargos import DialogoCancelarCargo
 from nido_aguila.ui.documentos import abrir_archivo, guardar_recibo_pdf, imprimir_recibo, vista_recibo
-from nido_aguila.ui.estilos import ROJO, SUAVE, VERDE
+from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
 from nido_aguila.ui.jugadores import SelectorTutor
 
 
@@ -90,89 +93,197 @@ class DialogoRecibo(QDialog):
 # --- Cobrar ------------------------------------------------------------------------------
 
 class PestanaCobrar(QWidget):
+    """Tres pasos: quién paga (la familia), qué paga (la tabla de adeudos) y cómo paga (el panel derecho)."""
+
     COL_PAGAR = 4
 
-    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion, nav: Navegador | None = None) -> None:
         super().__init__()
-        self.con, self.sesion = con, sesion
+        self.con, self.sesion, self.nav = con, sesion, nav
         self.adeudos: list[Cargo] = []
+        self.familias: list[resumen.AdeudoFamilia] = []
         self._ocupado = False
         caja = caja_pestana(self)
 
+        # Paso 1
         self.tutor = SelectorTutor(con)
-        self.adeudo = etiqueta("", "titulo2")
+        self.tutor.setMinimumWidth(420)
+        self.otra = boton("Otra familia")
+        self.otra.clicked.connect(self._otra_familia)
+        self.adeudo = etiqueta("", "cifra")
         self.adeudo.setWordWrap(False)
         fila = QHBoxLayout()
-        fila.addWidget(etiqueta("Tutor"))
+        fila.setSpacing(12)
+        fila.addWidget(paso(1, "¿Quién paga?"))
         fila.addWidget(self.tutor)
+        fila.addWidget(self.otra)
         fila.addStretch()
         fila.addWidget(self.adeudo)
         caja.addLayout(fila)
-        caja.addWidget(etiqueta("Marca lo que se va a pagar. Para un abono, cambia el importe de «A pagar», o "
-                                "escribe cuánto entrega el tutor y usa «Repartir»: se aplica primero a lo más "
-                                "antiguo.", "ayuda"))
 
-        todo, nada = boton("Marcar todo"), boton("Quitar todo")
-        todo.clicked.connect(lambda: self._marcar_todo(True))
-        nada.clicked.connect(lambda: self._marcar_todo(False))
-        self.monto_repartir = CampoDinero()
-        self.monto_repartir.setText("")
-        self.monto_repartir.setFixedWidth(120)
-        repartir = boton("Repartir")
-        repartir.clicked.connect(self._repartir)
-        fila = barra(todo, nada)
-        fila.addSpacing(24)
-        fila.insertWidget(fila.count() - 1, etiqueta("Entrega"))
-        fila.insertWidget(fila.count() - 1, self.monto_repartir)
-        fila.insertWidget(fila.count() - 1, repartir)
-        caja.addLayout(fila)
-
-        self.tabla = tabla(["Jugador", "Concepto", "Vence", "Saldo", "A pagar"])
-        self.tabla.horizontalHeader().setStretchLastSection(False)
-        self.tabla.verticalHeader().setDefaultSectionSize(40)
-        self.tabla.itemChanged.connect(self._marcado)
-        caja.addWidget(self.tabla, 1)
-
-        panel = QWidget()
-        panel.setObjectName("tarjeta")
-        fila = QHBoxLayout(panel)
-        fila.setContentsMargins(16, 12, 16, 12)
-        fila.setSpacing(10)
-        self.metodo = QComboBox()
-        for clave, texto in cobros.METODOS.items():
-            self.metodo.addItem(texto, clave)
-        self.referencia = QLineEdit()
-        self.referencia.setPlaceholderText("Referencia o banco")
-        self.referencia.setFixedWidth(180)
-        self.recibido = CampoDinero()
-        self.recibido.setText("")
-        self.recibido.setFixedWidth(120)
-        self.cambio = etiqueta("", "contador")
-        self.cambio.setWordWrap(False)
-        self.total = etiqueta("", "titulo2")
-        self.total.setWordWrap(False)
-        self.cobrar = boton("Cobrar", "primario")
-        self.cobrar.clicked.connect(self._cobrar)
-        for w in (etiqueta("Forma de pago"), self.metodo, self.referencia, etiqueta("Recibí"), self.recibido,
-                  self.cambio):
-            fila.addWidget(w)
-        fila.addStretch()
-        fila.addWidget(self.total)
-        fila.addWidget(self.cobrar)
-        caja.addWidget(panel)
+        self.vista = QStackedWidget()
+        self.vista.addWidget(self._pagina_familias())
+        self.vista.addWidget(self._pagina_cobro())
+        caja.addWidget(self.vista, 1)
 
         self.metodo.currentIndexChanged.connect(self._metodo)
         self.recibido.textChanged.connect(self._totales)
         # Elegir de la lista también cambia el texto: una sola señal evita cargar dos veces.
         self.tutor.editTextChanged.connect(lambda _t: self.cargar())
         self._metodo()
+        self.recargar()
+
+    def _pagina_familias(self) -> QWidget:
+        """Mientras no se elige a nadie: las familias que deben, para elegir con doble clic."""
+        w = QWidget()
+        caja = QVBoxLayout(w)
+        caja.setContentsMargins(0, 0, 0, 0)
+        caja.setSpacing(10)
+        self.titulo_familias = etiqueta("", "titulo2")
+        elegir = boton("Cobrar a esta familia", "primario")
+        elegir.clicked.connect(self._elegir_familia)
+        fila = QHBoxLayout()
+        fila.addWidget(self.titulo_familias, 1)
+        fila.addWidget(elegir)
+        caja.addLayout(fila)
+        self.tabla_familias = tabla(["Tutor", "Hijos", "Teléfono", "Debe", "Ya venció", "Desde"])
+        self.tabla_familias.doubleClicked.connect(lambda _i: self._elegir_familia())
+        caja.addWidget(self.tabla_familias, 1)
+        return w
+
+    def _pagina_cobro(self) -> QWidget:
+        w = QWidget()
+        cuerpo = QHBoxLayout(w)
+        cuerpo.setContentsMargins(0, 0, 0, 0)
+        cuerpo.setSpacing(18)
+
+        # Paso 2
+        izquierda = QVBoxLayout()
+        izquierda.setSpacing(10)
+        self.ver_cuenta, self.avisar = boton("Estado de cuenta"), boton("Avisar por WhatsApp")
+        self.ver_cuenta.clicked.connect(lambda: self._saltar("cuenta"))
+        self.avisar.clicked.connect(lambda: self._saltar("aviso"))
+        fila = QHBoxLayout()
+        fila.addWidget(paso(2, "¿Qué paga?"), 1)
+        if self.nav is not None:
+            fila.addWidget(self.ver_cuenta)
+            fila.addWidget(self.avisar)
+        izquierda.addLayout(fila)
+        izquierda.addWidget(etiqueta("Marca lo que va a pagar. Para un abono, cambia el importe de «A pagar».", "ayuda"))
+        todo, vencido, nada = boton("Marcar todo"), boton("Solo lo vencido"), boton("Quitar todo")
+        todo.clicked.connect(lambda: self._marcar_todo(True))
+        vencido.clicked.connect(self._marcar_vencido)
+        nada.clicked.connect(lambda: self._marcar_todo(False))
+        self.perdonar = boton("Perdonar recargo", "peligro")
+        self.perdonar.setToolTip("Cancela con motivo el recargo elegido. Solo administradores.")
+        self.perdonar.clicked.connect(self._perdonar)
+        izquierda.addLayout(barra(todo, vencido, nada, self.perdonar))
+        self.tabla = tabla(["Jugador", "Concepto", "Vence", "Saldo", "A pagar"])
+        self.tabla.horizontalHeader().setStretchLastSection(False)
+        self.tabla.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.tabla.verticalHeader().setDefaultSectionSize(42)
+        self.tabla.itemChanged.connect(self._marcado)
+        izquierda.addWidget(self.tabla, 1)
+        self.monto_repartir = CampoDinero()
+        self.monto_repartir.setText("")
+        self.monto_repartir.setFixedWidth(120)
+        repartir = boton("Repartir")
+        repartir.setToolTip("Reparte esa cantidad empezando por lo más antiguo")
+        repartir.clicked.connect(self._repartir)
+        entrega = etiqueta("¿Trae una cantidad cerrada? Entrega", "ayuda")
+        entrega.setWordWrap(False)
+        izquierda.addLayout(barra(entrega, self.monto_repartir, repartir))
+        cuerpo.addLayout(izquierda, 1)
+
+        # Paso 3
+        panel = QWidget()
+        panel.setObjectName("tarjeta")
+        panel.setFixedWidth(300)
+        derecha = QVBoxLayout(panel)
+        derecha.setContentsMargins(18, 16, 18, 18)
+        derecha.setSpacing(8)
+        derecha.addWidget(paso(3, "¿Cómo paga?"))
+        self.metodo = QComboBox()
+        for clave, texto in cobros.METODOS.items():
+            self.metodo.addItem(texto, clave)
+        self.referencia = QLineEdit()
+        self.referencia.setPlaceholderText("Número de operación o banco")
+        self.recibido = CampoDinero()
+        self.recibido.setText("")
+        self.cambio = etiqueta("", "titulo2")
+        self.total = etiqueta("", "total")
+        self.cobrar = boton("Cobrar", "cobrarGrande")
+        self.cobrar.clicked.connect(self._cobrar)
+        self.etiqueta_referencia, self.etiqueta_recibido = etiqueta("Referencia"), etiqueta("¿Cuánto recibiste?")
+        for x in (etiqueta("Forma de pago"), self.metodo, self.etiqueta_referencia, self.referencia,
+                  self.etiqueta_recibido, self.recibido, self.cambio):
+            derecha.addWidget(x)
+        derecha.addStretch()
+        derecha.addWidget(self.total)
+        derecha.addWidget(self.cobrar)
+        cuerpo.addWidget(panel)
+        return w
+
+    # --- Familias ---
+
+    def recargar(self) -> None:
+        """Vuelve a leer todo (al entrar a la pantalla o después de un cobro)."""
+        cg.aplicar_recargos(self.con, self.sesion)
+        self.familias = resumen.familias_con_adeudo(self.con)
         self.cargar()
+
+    def _cargar_familias(self) -> None:
+        """Las que coinciden con lo escrito en la caja del tutor."""
+        buscado = normalizar(self.tutor.currentText().strip())
+        lista = [a for a in self.familias
+                 if not buscado or any(buscado in normalizar(x) for x in (a.tutor, a.telefono, *a.hijos))]
+        t = self.tabla_familias
+        t.setRowCount(len(lista))
+        for i, a in enumerate(lista):
+            t.setItem(i, 0, celda(a.tutor, dato=a))
+            t.setItem(i, 1, celda(", ".join(h.split()[0] for h in a.hijos), ayuda="\n".join(a.hijos)))
+            t.setItem(i, 2, celda(telefono_texto(a.telefono)))
+            t.setItem(i, 3, celda(formato(a.saldo), derecha=True))
+            t.setItem(i, 4, celda(formato(a.vencido) if a.vencido else "—", derecha=True,
+                                  color=ROJO if a.vencido else SUAVE))
+            t.setItem(i, 5, celda(fecha_corta(a.desde)))
+        ajustar_columnas(t, maximos={0: 300, 1: 260})
+        n = len(lista)
+        self.titulo_familias.setText(
+            f"{n} familia{'s' if n != 1 else ''} con adeudo · {formato(sum(a.saldo for a in lista))}" if n else
+            "Ninguna familia con adeudo coincide." if buscado else "Nadie debe nada.")
+
+    def _elegir_familia(self) -> None:
+        a = dato_seleccionado(self.tabla_familias)
+        if not isinstance(a, resumen.AdeudoFamilia):
+            aviso(self, "Primero elige una familia de la lista.")
+            return
+        self.tutor.setCurrentIndex(self.tutor.findData(a.tutor_id))
+
+    def _otra_familia(self) -> None:
+        self.tutor.setCurrentIndex(-1)
+        self.tutor.setEditText("")
+        self.tutor.setFocus()
+
+    def _saltar(self, a_donde: str) -> None:
+        tutor_id = self.tutor.tutor_id()
+        if self.nav is None or tutor_id is None:
+            return
+        if a_donde == "cuenta":
+            self.nav.estado_de_cuenta(tutor_id)
+        else:
+            self.nav.avisar_a(tutor_id)
 
     # --- Tabla ---
 
     def cargar(self) -> None:
         tutor_id = self.tutor.tutor_id()
+        self.vista.setCurrentIndex(1 if tutor_id else 0)
+        self.otra.setVisible(tutor_id is not None)
+        if tutor_id is None:
+            self._cargar_familias()
         self.adeudos = cobros.adeudos_de_tutor(self.con, tutor_id) if tutor_id else []
+        self.perdonar.setVisible(self.sesion.es_admin and any(c.recargo for c in self.adeudos))
         self._ocupado = True
         self.tabla.setRowCount(0)          # quita los campos de la carga anterior
         self.tabla.setRowCount(len(self.adeudos))
@@ -183,16 +294,19 @@ class PestanaCobrar(QWidget):
             marca.setCheckState(Qt.CheckState.Unchecked)
             self.tabla.setItem(i, 0, marca)
             detalle = c.descripcion + (f" (abonado {formato(c.abonado)})" if c.abonado else "")
-            self.tabla.setItem(i, 1, celda(detalle, ayuda=c.motivo_descuento or ""))
-            self.tabla.setItem(i, 2, celda(fecha_corta(c.vence), color=ROJO if vencido else ""))
+            self.tabla.setItem(i, 1, celda(detalle, ayuda="\n".join(x for x in (detalle, c.motivo_descuento) if x),
+                                           color=NARANJA if c.recargo else ""))
+            self.tabla.setItem(i, 2, celda(("Venció " if vencido else "") + fecha_corta(c.vence),
+                                           color=ROJO if vencido else ""))
             self.tabla.setItem(i, 3, celda(formato(c.saldo), derecha=True, color=ROJO if vencido else ""))
             campo = CampoDinero()
             campo.setText("")
+            campo.setAccessibleName(f"A pagar de {c.descripcion}, {c.jugador}")
             campo.textEdited.connect(lambda _t, fila=i: self._editado(fila))
             self.tabla.setCellWidget(i, self.COL_PAGAR, campo)
         self._ocupado = False
-        ajustar_columnas(self.tabla, maximos={0: 260, 1: 360})
-        self.tabla.setColumnWidth(self.COL_PAGAR, 150)
+        ajustar_columnas(self.tabla, maximos={0: 230})
+        self.tabla.setColumnWidth(self.COL_PAGAR, 130)
         if tutor_id:
             total = sum(c.saldo for c in self.adeudos)
             self.adeudo.setText(f"Debe {formato(total)}" if total else "Sin adeudos")
@@ -239,6 +353,24 @@ class PestanaCobrar(QWidget):
         for i, c in enumerate(self.adeudos):
             self._poner(i, c.saldo if marcar else 0)
         self._totales()
+
+    def _marcar_vencido(self) -> None:
+        for i, c in enumerate(self.adeudos):
+            self._poner(i, c.saldo if c.estado() == "vencido" else 0)
+        self._totales()
+
+    def _perdonar(self) -> None:
+        """Cancela con motivo el recargo elegido (si solo hay uno, no hace falta elegirlo)."""
+        recargos = [c for c in self.adeudos if c.recargo]
+        fila = self.tabla.currentRow()
+        elegido = self.adeudos[fila] if 0 <= fila < len(self.adeudos) else None
+        if elegido is None or not elegido.recargo:
+            if len(recargos) != 1:
+                aviso(self, "Primero haz clic en el renglón del recargo que se va a perdonar.")
+                return
+            elegido = recargos[0]
+        if DialogoCancelarCargo(self, self.con, self.sesion, elegido).exec():
+            self.recargar()
 
     def _repartir(self) -> None:
         try:
@@ -287,6 +419,10 @@ class PestanaCobrar(QWidget):
         efectivo = self.metodo.currentData() == "efectivo"
         self.referencia.setEnabled(not efectivo)
         self.recibido.setEnabled(efectivo)
+        for w in (self.etiqueta_referencia, self.referencia):
+            w.setVisible(not efectivo)
+        for w in (self.etiqueta_recibido, self.recibido, self.cambio):
+            w.setVisible(efectivo)
         if efectivo:
             self.referencia.clear()
         else:
@@ -340,11 +476,11 @@ class PestanaCobrar(QWidget):
                                     self.referencia.text())
         except ErrorUsuario as e:
             error(self, str(e))
-            self.cargar()
+            self.recargar()
             return
         self.referencia.clear()
         self.recibido.setText("")
-        self.cargar()
+        self.recargar()
         self.mostrar_recibo(pago_id)
 
     def mostrar_recibo(self, pago_id: int) -> None:
@@ -480,13 +616,13 @@ class PestanaRecibos(QWidget):
 
 
 class PaginaCobro(QWidget):
-    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion, nav: Navegador | None = None) -> None:
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Cobrar", "Cobro por familia con abonos, recibo con folio y reimpresión.")
+        encabezado(caja, "Cobrar", "Elige a la familia, marca lo que paga y entrega su recibo.", "cobro")
         self.pestanas = QTabWidget()
-        self.cobrar = PestanaCobrar(con, sesion)
+        self.cobrar = PestanaCobrar(con, sesion, nav)
         self.recibos = PestanaRecibos(con, sesion)
         self.pestanas.addTab(self.cobrar, "Cobrar")
         self.pestanas.addTab(self.recibos, "Recibos")
@@ -497,11 +633,11 @@ class PaginaCobro(QWidget):
         if self.pestanas.widget(indice) is self.recibos:
             self.recibos.cargar()
         else:
-            self.cobrar.cargar()
+            self.cobrar.recargar()
 
     def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
         # Pudieron cambiar tutores o cargos en otras pantallas.
         self.cobrar.tutor.cargar(self.cobrar.tutor.tutor_id())
-        self.cobrar.cargar()
+        self.cobrar.recargar()
         self.recibos.cargar()
         super().showEvent(evento)

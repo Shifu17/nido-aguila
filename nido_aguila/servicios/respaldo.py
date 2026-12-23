@@ -25,6 +25,7 @@ from pathlib import Path
 from nido_aguila.datos.conexion import (ErrorBase, carpeta_respaldos, copiar_base, migrar, nombre_respaldo,
                                         transaccion, version)
 from nido_aguila.datos.migraciones import MIGRACIONES
+from nido_aguila.servicios import documentos
 from nido_aguila.servicios.ajustes import carpeta_de
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
@@ -235,6 +236,16 @@ def copiar_a_usb(con: sqlite3.Connection) -> Path | None:
                 shutil.copyfile(r.ruta, temporal)
                 temporal.replace(destino / r.ruta.name)
         _depurar(destino)
+        # Los documentos escaneados de los jugadores (no cambian: solo se copian los que falten).
+        escaneos = documentos.archivos(con)
+        if escaneos:
+            carpeta_docs = destino / "documentos"
+            carpeta_docs.mkdir(exist_ok=True)
+            for archivo in escaneos:
+                if not (carpeta_docs / archivo.name).exists():
+                    temporal = carpeta_docs / (archivo.name + ".tmp")
+                    shutil.copyfile(archivo, temporal)
+                    temporal.replace(carpeta_docs / archivo.name)
     except OSError:
         return None
     with transaccion(con):
@@ -282,6 +293,23 @@ def revisar(ruta: Path) -> int:
     return esquema
 
 
+def _traer_documentos(con: sqlite3.Connection, origen: Path) -> None:
+    """Al restaurar desde la USB, trae los escaneos de los jugadores que falten en esta computadora.
+    Si no se puede, los datos quedan restaurados igual (al abrir uno que falte, el programa lo dice)."""
+    if not origen.is_dir():
+        return
+    destino = documentos.carpeta(con)
+    try:
+        destino.mkdir(parents=True, exist_ok=True)
+        for archivo in origen.iterdir():
+            if archivo.suffix.lower() in documentos.EXTENSIONES and not (destino / archivo.name).exists():
+                temporal = destino / (archivo.name + ".tmp")
+                shutil.copyfile(archivo, temporal)
+                temporal.replace(destino / archivo.name)
+    except OSError:
+        return
+
+
 def restaurar(con: sqlite3.Connection, por: Sesion | None, ruta: Path) -> Respaldo | None:
     """Reemplaza los datos actuales con los del respaldo. Lo actual queda en un respaldo «antes de
     restaurar» (que se regresa). Sin usuarios todavía (programa recién instalado) no pide sesión.
@@ -303,6 +331,7 @@ def restaurar(con: sqlite3.Connection, por: Sesion | None, ruta: Path) -> Respal
         migrar(con)
     except ErrorBase as e:
         raise ErrorUsuario(str(e)) from e
+    _traer_documentos(con, ruta.parent / "documentos")
     with transaccion(con):
         registrar(con, None, "respaldo restaurado",
                   f"{ruta.name} (por {por.usuario if por else 'instalación nueva'}, esquema {version(con)})")

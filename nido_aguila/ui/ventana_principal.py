@@ -5,7 +5,7 @@ import sqlite3
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow, QPushButton, QStackedWidget,
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow, QMenu, QPushButton, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from nido_aguila import __version__
@@ -14,10 +14,12 @@ from nido_aguila.servicios import ajustes, respaldo, usuarios
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.ajustes import DialogoClave, PaginaAjustes
 from nido_aguila.ui.avisos import PaginaAvisos
+from nido_aguila.ui.ayuda import DialogoAyuda
 from nido_aguila.ui.busqueda import PaginaBusqueda
 from nido_aguila.ui.cargos import PaginaCargos
 from nido_aguila.ui.cobro import PaginaCobro
 from nido_aguila.ui.comun import boton, confirmar, etiqueta, fila_logos
+from nido_aguila.ui.expedientes import PaginaDocumentos
 from nido_aguila.ui.inicio import PaginaInicio
 from nido_aguila.ui.jugadores import PaginaJugadores
 from nido_aguila.ui.login import mostrar_codigo
@@ -45,9 +47,9 @@ class VentanaPrincipal(QMainWindow):
         lateral.setObjectName("barraLateral")
         lateral.setFixedWidth(230)
         menu = QVBoxLayout(lateral)
-        menu.setContentsMargins(14, 22, 14, 16)
-        menu.setSpacing(4)
-        menu.addWidget(fila_logos(ajustes.logos(con), 66, 12))
+        menu.setContentsMargins(14, 14, 14, 12)
+        menu.setSpacing(2)
+        menu.addWidget(fila_logos(ajustes.logos(con), 54, 12))
         nombre = etiqueta(club, "nombreClub")
         nombre.setAlignment(Qt.AlignmentFlag.AlignCenter)
         nombre.setWordWrap(True)
@@ -65,27 +67,30 @@ class VentanaPrincipal(QMainWindow):
         self.buscador.textChanged.connect(self._buscar)
         self.buscador.returnPressed.connect(lambda: self._buscar(self.buscador.text()))
         menu.addWidget(self.buscador)
-        menu.addSpacing(10)
         for tecla in ("Ctrl+B", "Ctrl+F"):
             atajo = QShortcut(QKeySequence(tecla), self)
             atajo.activated.connect(self._enfocar_buscador)
 
         self.inicio = PaginaInicio(con, sesion, self)
-        self.cobro = PaginaCobro(con, sesion)
+        self.cobro = PaginaCobro(con, sesion, self)
         self.jugadores = PaginaJugadores(con, sesion)
+        self.documentos = PaginaDocumentos(con, sesion)
         self.cargos = PaginaCargos(con, sesion)
         self.uniformes = PaginaUniformes(con, sesion, self)
         self.utileria = PaginaUtileria(con, sesion)
-        self.avisos = PaginaAvisos(con, sesion)
+        self.avisos = PaginaAvisos(con, sesion, self)
         self.reportes = PaginaReportes(con, sesion)
         self.busqueda = PaginaBusqueda(con, sesion, self)
+        menu.addWidget(etiqueta("DÍA A DÍA", "grupoMenu"))
         self._seccion(menu, "inicio", "Inicio", self.inicio)
         self._seccion(menu, "cobro", "Cobrar", self.cobro)
+        self._seccion(menu, "avisos", "Avisos por WhatsApp", self.avisos)
         self._seccion(menu, "jugadores", "Jugadores", self.jugadores)
-        self._seccion(menu, "cargos", "Cargos", self.cargos)
+        self._seccion(menu, "documentos", "Documentos", self.documentos)
+        menu.addWidget(etiqueta("ADMINISTRACIÓN", "grupoMenu"))
+        self._seccion(menu, "cargos", "Mensualidades", self.cargos)
         self._seccion(menu, "uniformes", "Uniformes", self.uniformes)
         self._seccion(menu, "utileria", "Utilería", self.utileria)
-        self._seccion(menu, "avisos", "Avisos", self.avisos)
         self._seccion(menu, "reportes", "Reportes", self.reportes)
         self.paginas.addWidget(self.busqueda)
         if sesion.es_admin:
@@ -94,15 +99,22 @@ class VentanaPrincipal(QMainWindow):
         menu.addStretch()
 
         quien = etiqueta(f"{sesion.nombre}\n{usuarios.ROLES[sesion.rol]}", "usuarioActual")
+        self.ayuda: DialogoAyuda | None = None
+        ayuda = boton("?  Ayuda  (F1)", "botonAyuda")
+        ayuda.setToolTip("Guía paso a paso de la pantalla en la que estás")
+        ayuda.clicked.connect(lambda: self.mostrar_ayuda())
+        menu.addWidget(ayuda)
         menu.addWidget(quien)
-        mi_clave, codigo, salir = boton("Cambiar mi contraseña"), boton("Código de recuperación"), boton("Cerrar sesión")
-        mi_clave.clicked.connect(self._mi_clave)
-        codigo.clicked.connect(self._codigo)
-        codigo.setToolTip("Crea un código nuevo para recuperar tu contraseña si la olvidas (el anterior deja de servir)")
+        cuenta = boton("Mi cuenta")
+        opciones = QMenu(cuenta)
+        opciones.addAction("Cambiar mi contraseña", self._mi_clave)
+        opciones.addAction("Código de recuperación nuevo", self._codigo)
+        cuenta.setMenu(opciones)
+        salir = boton("Cerrar sesión")
         salir.clicked.connect(self._cerrar_sesion)
-        menu.addWidget(mi_clave)
-        menu.addWidget(codigo)
+        menu.addWidget(cuenta)
         menu.addWidget(salir)
+        QShortcut(QKeySequence("F1"), self).activated.connect(lambda: self.mostrar_ayuda())
 
         centro = QWidget()
         fila = QHBoxLayout(centro)
@@ -168,6 +180,31 @@ class VentanaPrincipal(QMainWindow):
         self.jugadores.pestanas.setCurrentWidget(pestana)
         pestana.estado.setCurrentIndex(pestana.estado.findData(None))
         pestana.buscar.setText(texto)
+
+    def avisar_a(self, tutor_id: int) -> None:
+        self.ir("avisos")
+        self.avisos.avisar_a(tutor_id)
+
+    def ver_bajas(self) -> None:
+        self.ir("jugadores")
+        pestana = self.jugadores.jugadores
+        self.jugadores.pestanas.setCurrentWidget(pestana)
+        pestana.buscar.clear()
+        pestana.categoria.setCurrentIndex(0)
+        pestana.estado.setCurrentIndex(pestana.estado.findData("baja"))
+
+    # --- Ayuda ---
+
+    def mostrar_ayuda(self, clave: str | None = None) -> None:
+        """Abre la guía (sin bloquear el programa) en el tema indicado o en el de la pantalla actual."""
+        if clave is None:
+            clave = next((c for c, b in self.botones.items() if b.isChecked()), "problemas")
+        if self.ayuda is None:
+            self.ayuda = DialogoAyuda(self)
+        self.ayuda.ir(clave)
+        self.ayuda.show()
+        self.ayuda.raise_()
+        self.ayuda.activateWindow()
 
     def _mi_clave(self) -> None:
         DialogoClave(self, self.con, self.sesion, self.sesion.id, self.sesion.nombre).exec()

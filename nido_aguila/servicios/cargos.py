@@ -16,7 +16,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from nido_aguila.datos.conexion import transaccion
-from nido_aguila.servicios.ajustes import Concepto, descuento_por_hermanos, leer_descuentos_hermanos, leer_general
+from nido_aguila.servicios.ajustes import (Concepto, concepto_recargo_id, descuento_por_hermanos,
+                                          leer_descuentos_hermanos, leer_general, leer_recargos)
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.dinero import formato, porcentaje_de, porcentaje_texto
 from nido_aguila.servicios.errores import ErrorUsuario
@@ -319,6 +320,7 @@ class Cargo:
     cancelado: bool
     motivo_cancelacion: str | None
     tutor_id: int = 0
+    recargo: bool = False    # es un recargo por pago tardío
 
     @property
     def neto(self) -> int:
@@ -345,7 +347,8 @@ class Cargo:
 _SQL_CARGOS = """
 SELECT c.*, j.nombre AS jugador, j.numero, j.tutor_id, co.nombre AS concepto, co.tipo,
        COALESCE((SELECT SUM(a.monto) FROM aplicaciones a JOIN pagos p ON p.id=a.pago_id
-                 WHERE a.cargo_id=c.id AND p.cancelado=0), 0) AS pagado
+                 WHERE a.cargo_id=c.id AND p.cancelado=0), 0) AS pagado,
+       EXISTS (SELECT 1 FROM recargos r WHERE r.cargo_id=c.id) AS es_recargo
 FROM cargos c JOIN jugadores j ON j.id=c.jugador_id JOIN conceptos co ON co.id=c.concepto_id
 """
 
@@ -353,7 +356,8 @@ FROM cargos c JOIN jugadores j ON j.id=c.jugador_id JOIN conceptos co ON co.id=c
 def _cargo(f: sqlite3.Row) -> Cargo:
     return Cargo(f["id"], f["jugador_id"], f["numero"], f["jugador"], f["concepto"], f["tipo"], f["periodo"],
                  f["descripcion"], f["importe"], f["descuento"], f["motivo_descuento"], f["pagado_previo"],
-                 f["pagado"], f["vence"], bool(f["cancelado"]), f["motivo_cancelacion"], f["tutor_id"])
+                 f["pagado"], f["vence"], bool(f["cancelado"]), f["motivo_cancelacion"], f["tutor_id"],
+                 bool(f["es_recargo"]))
 
 
 def _listar(con: sqlite3.Connection, donde: str, valor: int, incluir_cancelados: bool) -> list[Cargo]:
@@ -384,6 +388,11 @@ def obtener_cargo(con: sqlite3.Connection, cargo_id: int) -> Cargo:
 
 def total_saldo(cargos: list[Cargo]) -> int:
     return sum(c.saldo for c in cargos)
+
+
+def adeudo_de_jugador(con: sqlite3.Connection, jugador_id: int) -> list[Cargo]:
+    """Lo que debe un jugador (cargos con saldo), para avisar antes de darlo de baja o reingresarlo."""
+    return [c for c in cargos_de_jugador(con, jugador_id) if c.saldo > 0]
 
 
 def agregar_cargo(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, concepto_id: int, importe: int,
@@ -450,6 +459,92 @@ def cancelar_cargo(con: sqlite3.Connection, por: Sesion | None, cargo_id: int, m
                     " WHERE id=?", (motivo, ahora(), sesion.id, cargo_id))
         registrar(con, sesion, "cancelación de cargo",
                   f"#{c.numero} {c.jugador}: {c.descripcion}, {formato(c.neto)} ({motivo})")
+        # Sin mensualidad no hay recargo: se cancelan los suyos que no tengan pagos.
+        for f in con.execute("SELECT cargo_id FROM recargos WHERE mensualidad_id=?", (cargo_id,)).fetchall():
+            r = obtener_cargo(con, f[0])
+            if not r.cancelado and not r.pagado:
+                con.execute("UPDATE cargos SET cancelado=1, motivo_cancelacion=?, fecha_cancelacion=?,"
+                            " cancelado_por=? WHERE id=?",
+                            (f"Se canceló la mensualidad: {motivo}", ahora(), sesion.id, r.id))
+                registrar(con, sesion, "cancelación de cargo", f"#{r.numero} {r.jugador}: {r.descripcion}, "
+                                                               f"{formato(r.neto)} (se canceló la mensualidad)")
+
+
+# --- Recargos por pago tardío ---------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RecargoPropuesto:
+    mensualidad: Cargo
+    nivel: int               # 1 o 2
+    dia: int                 # desde qué día del mes aplica
+    monto: int
+
+    @property
+    def fecha(self) -> date:
+        return date(int(self.mensualidad.periodo[:4]), int(self.mensualidad.periodo[5:7]), self.dia) \
+            if self.mensualidad.periodo else hoy()
+
+
+def _pagado_antes_de(con: sqlite3.Connection, cargo_id: int, dia: date) -> int:
+    """Lo pagado (con recibo vigente) a un cargo antes de ese día."""
+    return con.execute("SELECT COALESCE(SUM(a.monto), 0) FROM aplicaciones a JOIN pagos p ON p.id=a.pago_id"
+                       " WHERE a.cargo_id=? AND p.cancelado=0 AND p.fecha < ?", (cargo_id, iso(dia))).fetchone()[0]
+
+
+def recargos_pendientes(con: sqlite3.Connection, al: date | None = None) -> list[RecargoPropuesto]:
+    """Los recargos que tocan y todavía no se han puesto.
+
+    Regla: la mensualidad de un mes paga recargo de nivel 1 si el día `dia1` de ese mes todavía debía algo,
+    y de nivel 2 si el día `dia2` todavía debía algo (lo pagado se cuenta por la fecha del recibo, así no
+    importa si el programa se abrió ese día). No hay recargo si la mensualidad se generó después de ese día
+    (no se le puede cobrar tarde algo que no existía), ni para mensualidades anteriores a «desde».
+    """
+    r = leer_recargos(con)
+    if not r.activo:
+        return []
+    al = al or hoy()
+    hechos = {(f[0], f[1]) for f in con.execute("SELECT mensualidad_id, nivel FROM recargos")}
+    filas = con.execute(_SQL_CARGOS + " WHERE co.tipo='mensualidad' AND c.cancelado=0 AND c.periodo >= ?"
+                        " AND c.periodo <= ? ORDER BY c.periodo, j.nombre", (r.desde, periodo_de(al))).fetchall()
+    propuestos: list[RecargoPropuesto] = []
+    for f in filas:
+        m = _cargo(f)
+        assert m.periodo is not None
+        for nivel, dia, monto in ((1, r.dia1, r.monto1), (2, r.dia2, r.monto2)):
+            p = RecargoPropuesto(m, nivel, dia, monto)
+            if monto <= 0 or (m.id, nivel) in hechos or al < p.fecha or f["creado"][:10] >= iso(p.fecha):
+                continue
+            if m.neto - m.pagado_previo - _pagado_antes_de(con, m.id, p.fecha) > 0:
+                propuestos.append(p)
+    return propuestos
+
+
+def aplicar_recargos(con: sqlite3.Connection, por: Sesion | None, al: date | None = None) -> int:
+    """Pone los recargos que tocan (ver `recargos_pendientes`). Devuelve cuántos puso.
+
+    Se llama al abrir el programa, el inicio y Cobrar: así el recargo aparece antes de cobrar."""
+    sesion = _requiere_sesion(por)
+    if not leer_recargos(con).activo:
+        return 0
+    with transaccion(con):
+        nuevos = recargos_pendientes(con, al)
+        if not nuevos:
+            return 0
+        concepto = concepto_recargo_id(con)
+        total = 0
+        for p in nuevos:
+            m = p.mensualidad
+            descripcion = f"Recargo por pagar después del día {p.dia - 1} — {m.descripcion}"
+            nuevo = con.execute(
+                "INSERT INTO cargos (jugador_id, concepto_id, periodo, descripcion, importe, descuento,"
+                " vence, creado, creado_por) VALUES (?,?,NULL,?,?,0,?,?,?)",
+                (m.jugador_id, concepto, descripcion, p.monto, iso(p.fecha), ahora(), sesion.id)).lastrowid
+            con.execute("INSERT INTO recargos (cargo_id, mensualidad_id, nivel) VALUES (?,?,?)",
+                        (nuevo, m.id, p.nivel))
+            total += p.monto
+        registrar(con, sesion, "recargos por pago tardío",
+                  f"{len(nuevos)} recargo{'s' if len(nuevos) != 1 else ''} por {formato(total)}")
+        return len(nuevos)
 
 
 # --- Saldos iniciales (parte 11) --------------------------------------------------------

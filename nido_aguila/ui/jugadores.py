@@ -609,7 +609,7 @@ class PaginaJugadores(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Jugadores", "Inscripciones, tutores, bajas y reingresos.")
+        encabezado(caja, "Jugadores", "Inscripciones, tutores, bajas y reingresos.", "jugadores")
         self.pestanas = QTabWidget()
         self.jugadores = PestanaJugadores(con, sesion, self.recargar)
         self.tutores = PestanaTutores(con, sesion, self.recargar)

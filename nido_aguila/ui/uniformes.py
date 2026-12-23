@@ -298,7 +298,7 @@ class PaginaUniformes(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Uniformes", "Pedidos con talla, cobro en abonos y entrega.")
+        encabezado(caja, "Uniformes", "Pedidos con talla, cobro en abonos y entrega.", "uniformes")
         self.pestanas = QTabWidget()
         self.pedidos = PestanaPedidos(con, sesion, nav)
         self.por_talla = PestanaPorTalla(con, sesion)

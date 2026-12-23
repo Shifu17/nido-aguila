@@ -16,7 +16,7 @@ from urllib.parse import quote
 from nido_aguila.datos.conexion import transaccion
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios import resumen
-from nido_aguila.servicios.ajustes import leer_general
+from nido_aguila.servicios.ajustes import leer_general, leer_recargos, texto_recargos
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.errores import ErrorUsuario
@@ -36,13 +36,14 @@ VARIABLES = {
     "total": "Total a pagar",
     "vence": "Fecha de vencimiento (en el adeudo, la más antigua)",
     "telefono_club": "Teléfono del club (de Ajustes)",
+    "recargos": "Regla de recargos (del 6 al 15, $50…); vacío si están apagados",
 }
 
 PLANTILLAS_BASE = {
     "recordatorio": (
         "Hola, {tutor}. Le saludamos de {club}.\n\n"
         "Le recordamos que el {vence} vence el pago de:\n{detalle}\n\n"
-        "Total: *{total}*\n\n"
+        "Total: *{total}*\n\n{recargos}\n\n"
         "Si ya lo realizó, no haga caso de este mensaje. ¡Gracias!"),
     "adeudo": (
         "Hola, {tutor}. Le saludamos de {club}.\n\n"
@@ -134,7 +135,8 @@ def guardar_plantilla(con: sqlite3.Connection, por: Sesion | None, tipo: str, te
 
 
 def rellenar(plantilla: str, valores: dict[str, str]) -> str:
-    return _VARIABLE.sub(lambda m: valores.get(m.group(1), m.group(0)), plantilla)
+    texto = _VARIABLE.sub(lambda m: valores.get(m.group(1), m.group(0)), plantilla)
+    return re.sub(r"\n{3,}", "\n\n", texto)      # una variable vacía no deja un hueco en el mensaje
 
 
 # --- Mensaje y enlace ---------------------------------------------------------------------------
@@ -164,7 +166,15 @@ def valores(con: sqlite3.Connection, a: Aviso) -> dict[str, str]:
     club = leer_general(con)
     return {"tutor": a.tutor, "nombre": _primer_nombre(a.tutor), "club": club.club_nombre,
             "hijos": _lista([_primer_nombre(h) for h in a.hijos]), "detalle": detalle(a),
-            "total": formato(a.total), "vence": fecha_larga(a.vence), "telefono_club": club.telefono}
+            "total": formato(a.total), "vence": fecha_larga(a.vence), "telefono_club": club.telefono,
+            "recargos": _regla_recargos(con)}
+
+
+def _regla_recargos(con: sqlite3.Connection) -> str:
+    r = leer_recargos(con)
+    if not r.activo or not (r.monto1 or r.monto2):
+        return ""
+    return "Recuerde: " + texto_recargos(r, leer_general(con).dia_vencimiento)
 
 
 def mensaje(con: sqlite3.Connection, a: Aviso, plantilla: str | None = None) -> str:

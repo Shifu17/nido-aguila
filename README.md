@@ -24,7 +24,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 **Club Nido Águila** es un sistema de escritorio a la medida para la administración del club. Funciona en la computadora del club, **sin internet y sin pagos mensuales**: lleva el registro de las familias inscritas, genera las mensualidades con becas y descuentos, cobra con recibo foliado, avisa a los padres por WhatsApp y entrega reportes listos en Excel y PDF.
 
-> **Estado al 9 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados (versión **1.0.2**).
+> **Estado al 23 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club (versión **1.1.0**).
 > Falta la instalación en la computadora del club y la capacitación del personal.
 
 <p align="center"><img src="docs/capturas/inicio.png" alt="Pantalla de inicio" width="92%"></p>
@@ -106,6 +106,14 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 <td align="center"><sub><b>Respaldos:</b> diario automático, copia a la USB del club y restauración</sub></td>
 <td align="center"><sub><b>Acceso con usuario y contraseña</b>, con código de recuperación</sub></td>
 </tr>
+<tr>
+<td><img src="docs/capturas/documentos.png" alt="Documentos de los jugadores"></td>
+<td><img src="docs/capturas/ayuda.png" alt="Ayuda en pantalla"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Documentos:</b> qué entregó cada jugador y qué le falta</sub></td>
+<td align="center"><sub><b>Ayuda:</b> guía paso a paso de cada pantalla</sub></td>
+</tr>
 </table>
 
 ## Seguridad de la información
@@ -133,6 +141,7 @@ La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el p
 
 | Versión | Fecha | Cambios |
 |:-:|:-:|---|
+| **1.1.0** | 23/12/2026 | **Cobrar** y **Avisos** más claros, por pasos. **Ayuda** en cada pantalla (F1). **CURP** del jugador, varios **grupos** por categoría, **recargos** por pago tardío, **documentos** entregados y aviso de adeudos en bajas y reingresos |
 | **1.0.2** | 09/12/2026 | Repositorio con nombre definitivo; actualizaciones a prueba de cambios de nombre. Imágenes del sistema actualizadas |
 | **1.0.1** | 09/12/2026 | Escudos de **Nido Águila** y **Deportivo Nazario** en pantallas, recibos, reportes y aviso de privacidad, con los colores de los escudos. **Actualización automática** en segundo plano |
 | **1.0.0** | 04/12/2026 | Primera versión completa: los 12 módulos, instalador, respaldos y reportes en Excel y PDF |

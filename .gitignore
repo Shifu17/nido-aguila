@@ -8,3 +8,4 @@ instalador/Output/
 *.db-wal
 *.db-shm
 .impeccable/
+.claude/worktrees/

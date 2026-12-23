@@ -2,6 +2,7 @@
 from datetime import date
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from nido_aguila.servicios import ajustes, avisos, cobros, documentos, resumen
@@ -194,3 +195,7 @@ def test_pantalla_de_documentos(con, admin, club, tmp_path, monkeypatch, mensaje
     assert abiertos == documentos.archivos(con)
     p.panel._quitar()
     assert "faltante" in mensajes[-1] and texto(p.tabla, 0, 2) == "0 de 5"
+
+
+def test_los_nombres_se_muestran_como_texto_simple():
+    assert ui_jug.etiqueta("<b>Luis</b>").textFormat() == Qt.TextFormat.PlainText

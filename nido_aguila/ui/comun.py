@@ -45,7 +45,9 @@ def confirmar(padre: QWidget | None, mensaje: str) -> bool:
 
 
 def etiqueta(texto: str, nombre: str = "") -> QLabel:
-    e = QLabel(texto)
+    e = QLabel()
+    e.setTextFormat(Qt.TextFormat.PlainText)     # un nombre con «<b>» se ve tal cual, no como formato
+    e.setText(texto)
     if nombre:
         e.setObjectName(nombre)
     e.setWordWrap(True)

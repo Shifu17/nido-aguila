@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 from nido_aguila.datos.conexion import abrir  # noqa: E402
 from nido_aguila.servicios import ajustes, ficha_medica, usuarios  # noqa: E402
 from nido_aguila.servicios import cargos as cg  # noqa: E402
-from nido_aguila.servicios import actualizador, avisos, cobros, documentos, respaldo, uniformes  # noqa: E402
+from nido_aguila.servicios import actualizador, avisos, carga, cobros, documentos, respaldo, uniformes  # noqa: E402
 from nido_aguila.servicios import inventario as inv  # noqa: E402
 from nido_aguila.servicios import jugadores as jug  # noqa: E402
 from nido_aguila.servicios.privacidad import html_aviso  # noqa: E402
@@ -221,6 +221,25 @@ def main() -> None:
     assert v.ayuda is not None
     guardar(v.ayuda, salida, "61_ayuda")
     v.ayuda.close()
+
+    # Carga masiva: una familia nueva, una ya registrada y renglones con problemas
+    from openpyxl import load_workbook
+    plantilla = carga.crear_plantilla(con, salida / "62_plantilla.xlsx")
+    libro = load_workbook(plantilla)
+    claves = [c.clave for c in carga.COLUMNAS]
+    for i, datos in enumerate((
+            {"nombre": "Bruno Salas Ortega", "nacimiento": date(2014, 5, 9), "tutor": "Carla Ortega Ruiz", "telefono": "8441112233"},
+            {"nombre": "Renata Salas Ortega", "nacimiento": date(2012, 2, 1), "categoria": "Femenil",
+             "tutor": "Carla Ortega Ruiz", "telefono": "8441112233"},
+            {"nombre": "Luis López Ramírez", "nacimiento": date(2015, 3, 4), "tutor": "Ana López Ramírez", "telefono": "8441234567"},
+            {"nombre": "Tomás Gil", "nacimiento": date(2015, 7, 8), "grupo": "A", "tutor": "Iván Gil", "telefono": "8441234567"},
+            {"nombre": "Hugo Mena", "nacimiento": "31/02/2016", "tutor": "Sara Mena", "telefono": "844555"}), start=3):
+        for clave, valor in datos.items():
+            libro["Jugadores"].cell(i, claves.index(clave) + 1).value = valor  # type: ignore[assignment]
+    libro.save(salida / "62_plantilla_llena.xlsx")
+    v.ir("carga")
+    v.carga.revisar(salida / "62_plantilla_llena.xlsx")
+    guardar(v, salida, "62_carga_masiva")
 
     # Avisos por WhatsApp (el enlace no se abre: solo se anota como enviado)
     ui_avisos.abrir_enlace = lambda _url: True

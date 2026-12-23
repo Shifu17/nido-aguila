@@ -127,7 +127,21 @@ def transaccion(con: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 
     BEGIN IMMEDIATE toma el candado de escritura desde el inicio, así dos cobros
     al mismo tiempo nunca obtienen el mismo folio.
+
+    Dentro de otra transacción es un punto de guardado: si falla, solo se deshace esta parte, y nada queda
+    guardado hasta que termine la de afuera (así la carga masiva usa las mismas funciones de siempre).
     """
+    if con.in_transaction:
+        con.execute("SAVEPOINT parte")
+        try:
+            yield con
+        except BaseException:
+            con.execute("ROLLBACK TO parte")
+            con.execute("RELEASE parte")
+            raise
+        else:
+            con.execute("RELEASE parte")
+        return
     con.execute("BEGIN IMMEDIATE")
     try:
         yield con

@@ -16,6 +16,7 @@ from nido_aguila.ui.ajustes import DialogoClave, PaginaAjustes
 from nido_aguila.ui.avisos import PaginaAvisos
 from nido_aguila.ui.ayuda import DialogoAyuda
 from nido_aguila.ui.busqueda import PaginaBusqueda
+from nido_aguila.ui.carga import PaginaCarga
 from nido_aguila.ui.cargos import PaginaCargos
 from nido_aguila.ui.cobro import PaginaCobro
 from nido_aguila.ui.comun import boton, confirmar, etiqueta, fila_logos
@@ -94,6 +95,8 @@ class VentanaPrincipal(QMainWindow):
         self._seccion(menu, "reportes", "Reportes", self.reportes)
         self.paginas.addWidget(self.busqueda)
         if sesion.es_admin:
+            self.carga = PaginaCarga(con, sesion)
+            self._seccion(menu, "carga", "Carga masiva", self.carga)
             self.ajustes = PaginaAjustes(con, sesion, self._despues_de_restaurar)
             self._seccion(menu, "ajustes", "Ajustes", self.ajustes)
         menu.addStretch()

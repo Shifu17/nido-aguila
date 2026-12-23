@@ -24,7 +24,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 **Club Nido Águila** es un sistema de escritorio a la medida para la administración del club. Funciona en la computadora del club, **sin internet y sin pagos mensuales**: lleva el registro de las familias inscritas, genera las mensualidades con becas y descuentos, cobra con recibo foliado, avisa a los padres por WhatsApp y entrega reportes listos en Excel y PDF.
 
-> **Estado al 23 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club (versión **1.1.0**).
+> **Estado al 23 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club (versión **1.2.0**).
 > Falta la instalación en la computadora del club y la capacitación del personal.
 
 <p align="center"><img src="docs/capturas/inicio.png" alt="Pantalla de inicio" width="92%"></p>
@@ -141,6 +141,7 @@ La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el p
 
 | Versión | Fecha | Cambios |
 |:-:|:-:|---|
+| **1.2.0** | 23/12/2026 | **Carga masiva**: registra a muchos jugadores y a sus tutores de una vez con una plantilla de Excel, con revisión de cada renglón antes de guardar |
 | **1.1.0** | 23/12/2026 | **Cobrar** y **Avisos** más claros, por pasos. **Ayuda** en cada pantalla (F1). **CURP** del jugador, varios **grupos** por categoría, **recargos** por pago tardío, **documentos** entregados y aviso de adeudos en bajas y reingresos |
 | **1.0.2** | 09/12/2026 | Repositorio con nombre definitivo; actualizaciones a prueba de cambios de nombre. Imágenes del sistema actualizadas |
 | **1.0.1** | 09/12/2026 | Escudos de **Nido Águila** y **Deportivo Nazario** en pantallas, recibos, reportes y aviso de privacidad, con los colores de los escudos. **Actualización automática** en segundo plano |

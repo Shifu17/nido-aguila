@@ -145,6 +145,25 @@ programa lo avisa. Conserva su número y su historial.</p>
 <h3>Tutores y familias</h3>
 <p>Ahí se corrigen teléfonos, se registra la firma del aviso de privacidad y se imprime para firmarlo.</p>
 """),
+    Tema("carga", "Carga masiva desde Excel", _SOLO_ADMIN + """
+<p>Para registrar a muchos jugadores y a sus tutores de una vez, por ejemplo al empezar a usar el programa.</p>
+<h3>1. La plantilla</h3>
+<ol>
+<li>Antes, revisa en «Ajustes» que estén las categorías y los grupos.</li>
+<li>Presiona «Descargar plantilla…» y ábrela en Excel. Escribe un renglón por jugador, sin cambiar los títulos.</li>
+<li>Es obligatorio: nombre y fecha de nacimiento del jugador, nombre y teléfono del tutor.</li>
+<li><b>Hermanos:</b> un renglón para cada uno, con el mismo nombre y teléfono del tutor. Quedan en la misma familia.</li>
+<li>Si dejas vacía la categoría, se asigna por año de nacimiento; si dejas vacío el número, toma el siguiente.</li>
+</ol>
+<h3>2. Revisar</h3>
+<p>Guarda y cierra el Excel. Con «Elegir archivo…» se revisa cada renglón <b>sin guardar nada</b>: verde está listo,
+naranja conviene revisarlo, gris ya estaba registrado y rojo tiene un problema.</p>
+<h3>3. Cargar</h3>
+<p>El botón amarillo registra a los que están listos. Corrige los rojos en el mismo archivo y súbelo otra vez: los que ya
+quedaron no se repiten ni se cambian.</p>
+<p>No carga adeudos: lo pagado antes se captura en «Mensualidades», pestaña «Saldos iniciales». El archivo lleva datos de
+menores: bórralo al terminar.</p>
+"""),
     Tema("documentos", "Documentos de los jugadores", """
 <p>Dice qué papeles entregó cada jugador (acta, CURP, comprobante de domicilio, INE del tutor, fotografía) y cuáles
 faltan.</p>

@@ -107,7 +107,7 @@ def test_admin_ve_ajustes(con, admin):
     assert __version__ in v.windowTitle()
     assert not v.windowIcon().isNull()
     assert set(v.botones) == {"inicio", "cobro", "jugadores", "documentos", "cargos", "uniformes", "utileria",
-                              "avisos", "reportes", "ajustes"}
+                              "avisos", "reportes", "carga", "ajustes"}
     v.ir("ajustes")
     assert isinstance(v.paginas.currentWidget(), ui_ajustes.PaginaAjustes)
     v.close()

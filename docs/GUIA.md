@@ -15,6 +15,7 @@ No pide permisos de administrador. Los datos del club se guardan aparte (`%LOCAL
 - El programa pide crear la cuenta del **administrador**. Al crearla muestra un **código de recuperación**: anótalo en papel y guárdalo. Sirve para poner una contraseña nueva si se olvida.
 - Si el club ya tenía datos en otra computadora, en esa misma pantalla pulsa **«¿Ya tenías datos? Restaurar un respaldo»** y elige el respaldo (en la USB: carpeta `NidoAguila respaldos`).
 - En **Ajustes** el administrador captura los datos del club, el logo, las categorías y cuotas, el descuento por hermanos, los conceptos de cobro (inscripción, uniformes con su precio…) y los usuarios de quienes cobran.
+- Para registrar a todos los jugadores de una vez: **Carga masiva**. Descarga la plantilla de Excel, llena un renglón por jugador con los datos de su tutor, súbela y revisa antes de guardar. Borra el archivo al terminar: lleva datos de menores.
 - En **Ajustes → Respaldos** conecta la USB del club y pulsa **Elegir USB…**.
 
 ## 3. Cada mes

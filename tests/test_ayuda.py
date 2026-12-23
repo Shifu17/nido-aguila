@@ -36,7 +36,8 @@ def test_los_botones_de_cobrar_que_nombra_la_ayuda_existen(con, admin):
     assert {"Marcar todo", "Solo lo vencido", "Repartir", "Perdonar recargo", "Cancelar recibo", "Ver / reimprimir",
             "Abrir WhatsApp", "Copiar mensaje", "Ocultar a los ya avisados", "Inscribir jugador", "Dar de baja",
             "Reingreso", "Marcar entregado", "Adjuntar archivo…", "Abrir archivo", "Marcar como faltante",
-            "Solo a los que les falta algo", "Nuevo pedido", "Entregar", "Agregar cargo", "Cancelar cargo"} <= hay
+            "Solo a los que les falta algo", "Nuevo pedido", "Entregar", "Agregar cargo", "Cancelar cargo",
+            "Descargar plantilla…", "Elegir archivo…"} <= hay
     v.close()
 
 

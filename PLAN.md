@@ -85,6 +85,7 @@ El trabajo va por etapas: cada una se entrega completa (con pruebas y capturas r
 | 8. Reportes | 10 | Ingresos, morosos, becados, altas y bajas y corte de caja por usuario, en Excel y PDF | ✅ |
 | 9. Entrega | 12 | Respaldo diario a carpeta y USB, instalador (Inno Setup), actualizaciones desde GitHub, instalación en la PC del club y capacitación. **Cobro del 30% final** | 🔨 (falta instalar en el club y capacitar) |
 | 10. Mejoras del club | — | CURP, grupos, recargos por pago tardío, documentos, bajas con adeudo, Cobrar y Avisos más claros, ayuda en pantalla | ✅ (versión 1.1.0) |
+| 11. Dos computadoras | — | Una PC principal guarda los datos y la segunda trabaja con ellos por la red del club; las dos cobran y capturan a la vez. Ver «Etapa 11» | ⏸ Planeada, sin empezar |
 
 Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padrón, cobranza con recibos, inicio y avisos.
 
@@ -109,6 +110,56 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 - **Carga masiva (23 dic 2026, pedido aparte):** sección nueva «Carga masiva» (solo administradores). Plantilla de Excel con un renglón por jugador y los datos de su tutor; los hermanos se juntan por nombre y teléfono del tutor. Se revisa renglón por renglón sin guardar nada, con las mismas reglas de la inscripción normal, y se cargan los que están bien, con respaldo previo. Subir el archivo otra vez no repite a nadie. Sin cambios en la base. Publicada como versión 1.2.0. 532 pruebas pasan y Pyright sin errores.
 
 - **Versión 1.2.1 (23 dic 2026, pedido aparte):** la actualización se busca, descarga e instala al abrir, antes del inicio de sesión (ventana «Buscando actualizaciones…» con avance). «Entrar sin esperar», o si no hay respuesta en 10 segundos, deja entrar y se instala al cerrar.
+
+## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026, sin empezar)
+
+**No empezar hasta que Saul lo pida.** Antes hay que resolver las «Decisiones pendientes» de abajo.
+
+**Objetivo:** dos PC en la misma red cobran y capturan a la vez, con una sola base, folios sin repetir y las mismas reglas de dinero.
+
+**Decisión:** la PC principal guarda `club.db` y atiende a la segunda por la red; la segunda nunca abre el archivo. Descartado: `club.db` en carpeta compartida, Drive, OneDrive o Dropbox (WAL no funciona por red y se pueden perder cobros o dañar la base); nube (depende de internet y saca datos de menores a un tercero), salvo que las PC estén en lugares distintos.
+
+### Cómo se haría
+
+- **Punto de partida:** las pantallas no tienen SQL; llaman a unas 120 funciones de `servicios` pasándoles `con`. En la segunda PC, `con` sería una `ConexionRemota`: la función se ejecuta en la principal y regresa el resultado. Las pantallas casi no cambian y las reglas siguen en un solo lugar.
+- **Servidor** dentro del programa de la principal, en otro hilo y con su propia conexión SQLite. Cada llamada usa su `transaccion()`; `BEGIN IMMEDIATE` pone en fila los cobros de las dos PC.
+- **Lista cerrada de funciones** que se pueden llamar. Datos en JSON con tipos conocidos (nunca `pickle`); `ErrorUsuario` y `ErrorPermiso` llegan con su mismo mensaje.
+- **Sesión:** la segunda PC recibe un token al entrar y el servidor arma la `Sesion` con él; nunca acepta el usuario ni el rol que mande la otra PC. Las consultas que hoy solo se ocultan en pantalla se revisan también en el servidor.
+- **Conexión cifrada (TLS)** y emparejamiento: la principal muestra un código, se escribe una vez en la segunda y se guarda la huella del certificado. Un administrador puede desvincularla. Solo red local, sin abrir puertos del módem.
+- **Cobros sin duplicar:** cada operación lleva un identificador único. Si se corta la red antes de la respuesta y se reintenta, el servidor devuelve el resultado anterior y no cobra otra vez.
+- **Archivos:** documentos de jugadores y logos viajan por la conexión. PDF, impresión, escáner, Excel y WhatsApp se quedan en la PC que los usa.
+- **Respaldos, USB y restaurar:** solo en la principal. Restaurar desconecta a la segunda y le pide volver a entrar.
+- **Fecha y hora:** siempre las de la principal, para vencimientos, recargos y folios.
+- **Versiones:** las dos deben ser iguales. Si no, la segunda no entra y explica cuál hay que actualizar. La principal es la única que migra la base.
+- **Sin conexión:** la segunda avisa y no deja guardar; no trabaja con una copia propia. Las llamadas llevan límite de tiempo para no congelar la pantalla.
+
+### Partes de la etapa
+
+1. **Prueba de concepto:** `ConexionRemota` con login, lista de jugadores y un cobro, entre dos PC reales. Si no convence, se replantea aquí.
+2. **Servidor completo:** todas las funciones, sesiones, permisos, cifrado, identificador de operación y archivos.
+3. **Pantallas:** al instalar, «Esta es la PC principal» o «Conectar a la PC principal»; en Ajustes, código, PC conectada y desvincular; aviso de conexión perdida.
+4. **Datos que cambian en la otra PC:** recargar al entrar a cada pantalla y avisar si un adeudo ya lo cobró la otra caja.
+5. **Instalación y entrega:** permiso del Firewall de Windows (pide administrador; el instalador actual no lo usa), actualización de las dos PC, guía, ayuda y capacitación.
+
+### Se acepta cuando
+
+- Cientos de cobros simultáneos desde dos procesos dejan folios consecutivos, sin huecos ni duplicados, y el corte cuadra.
+- Dos cajas que cobran el mismo adeudo a la vez: una cobra y la otra recibe un mensaje claro; nunca se paga de más.
+- Cortar la red a medio cobro y reintentar deja un solo pago.
+- Un cajero no puede obtener la ficha médica ni reportes de administrador llamando directo al servidor; sin token o sin emparejar no se obtiene nada.
+- Las pruebas de `servicios` pasan igual con conexión local y remota.
+- Con una sola PC el programa funciona como hoy y no abre ningún puerto.
+- Probado en dos PC reales por cable y por wifi, incluido apagar la principal con la segunda trabajando.
+
+### Decisiones pendientes
+
+- ¿Las dos PC están en el mismo lugar y red? ¿Por cable o wifi? (Si no, cambiar a la opción de nube.)
+- ¿Cuál será la principal? Tiene que estar encendida y con el programa abierto mientras trabaje la segunda. ¿Basta con eso o debe atender también con el programa cerrado? (Lo segundo necesita un servicio de Windows.)
+- ¿Quién usa cada PC, y dónde están la impresora y el escáner?
+- ¿La segunda PC ya tiene datos capturados? Dos bases no se juntan solas: hay que elegir una.
+- Precio y fecha con el club: no está en las 12 partes de la cotización.
+
+**Mientras tanto:** se cobra y captura en una sola PC.
 
 ## Pruebas y criterios de aceptación
 

@@ -112,7 +112,7 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 
 - **Versión 1.2.1 (23 dic 2026, pedido aparte):** la actualización se busca, descarga e instala al abrir, antes del inicio de sesión (ventana «Buscando actualizaciones…» con avance). «Entrar sin esperar», o si no hay respuesta en 10 segundos, deja entrar y se instala al cerrar.
 
-- **Mejoras pedidas por el club (23 dic 2026, sin publicar):** migración 8. Mensualidad única (toma la que ya se cobraba si era igual en todas las categorías; si no, pide escribirla). RFC y domicilio del tutor en su registro y en la plantilla de Excel. Ficha médica al inscribir y en la plantilla, solo con el aviso de privacidad firmado. Avisos al grupo general de WhatsApp (copia el texto y abre el grupo) y cumpleaños, al tutor o al grupo, con aviso en el Inicio. El aviso de privacidad menciona los datos y usos nuevos.
+- **Mejoras pedidas por el club (23 dic 2026, versión 1.3.0):** migración 8. Mensualidad única (toma la que ya se cobraba si era igual en todas las categorías; si no, pide escribirla). RFC y domicilio del tutor en su registro y en la plantilla de Excel. Ficha médica al inscribir y en la plantilla, solo con el aviso de privacidad firmado. Avisos al grupo general de WhatsApp (copia el texto y abre el grupo) y cumpleaños, al tutor o al grupo, con aviso en el Inicio. El aviso de privacidad menciona los datos y usos nuevos.
 
 ## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026, sin empezar)
 

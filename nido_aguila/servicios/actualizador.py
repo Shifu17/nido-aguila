@@ -1,9 +1,9 @@
 """Actualizaciones desde GitHub Releases.
 
-Se actualiza solo, sin preguntar y sin interrumpir el trabajo: al abrir, el programa pregunta a
-GitHub cuál es la última versión publicada y, si es más nueva, descarga su instalador en segundo plano.
-Al cerrar el programa se respalda y se instala en silencio (sin volver a abrirlo). Si quedó un instalador
-descargado sin instalar, se instala al abrir, antes del inicio de sesión, y el programa se reabre solo.
+Se actualiza solo, sin preguntar: al abrir, antes del inicio de sesión, el programa pregunta a GitHub
+cuál es la última versión publicada y, si es más nueva, descarga su instalador, respalda, lo instala en
+silencio y se reabre solo. Si el usuario prefiere entrar sin esperar (o la búsqueda tarda demasiado), la
+descarga sigue en segundo plano y se instala al cerrar el programa, sin volver a abrirlo.
 El instalador se descarga solo del repositorio del club, y se revisa su huella SHA-256 (publicada junto a
 él) antes de darle su nombre: un instalador con nombre en la carpeta de descargas ya fue revisado.
 
@@ -159,7 +159,8 @@ def carpeta_descargas() -> Path:
 _INSTALADOR = re.compile(r"^NidoAguila-Setup-(\d+(?:\.\d+)*)\.exe$")
 
 
-def descargar_si_hay(carpeta: Path, actual: str = __version__, abrir_url: AbrirUrl = _abrir_url) -> Path | None:
+def descargar_si_hay(carpeta: Path, actual: str = __version__, abrir_url: AbrirUrl = _abrir_url,
+                     avance: Callable[[int, int], None] | None = None) -> Path | None:
     """Si hay versión nueva, deja su instalador revisado en `carpeta` (si ya estaba, no lo baja otra vez)."""
     n = buscar(actual, abrir_url)
     if n is None:
@@ -167,7 +168,7 @@ def descargar_si_hay(carpeta: Path, actual: str = __version__, abrir_url: AbrirU
     ya = carpeta / n.nombre_instalador
     if ya.is_file():
         return ya
-    return descargar(n, carpeta, abrir_url=abrir_url)
+    return descargar(n, carpeta, avance, abrir_url)
 
 
 def pendiente(carpeta: Path, actual: str = __version__) -> tuple[str, Path] | None:

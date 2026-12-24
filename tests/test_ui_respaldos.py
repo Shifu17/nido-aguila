@@ -197,12 +197,57 @@ def test_al_abrir_se_intenta_una_sola_vez(con, descargas, monkeypatch):
 
 
 def test_buscador_descarga_sin_avisar_y_sin_red_no_truena(monkeypatch, tmp_path):
-    monkeypatch.setattr(actualizador, "descargar_si_hay", lambda c: c / "NidoAguila-Setup-9.9.0.exe")
+    monkeypatch.setattr(actualizador, "descargar_si_hay", lambda c, **_k: c / "NidoAguila-Setup-9.9.0.exe")
     assert ui_resp.BuscadorActualizaciones(tmp_path).descargar() == tmp_path / "NidoAguila-Setup-9.9.0.exe"
-    def sin_red(_c):
+    def sin_red(_c, **_k):
         raise actualizador.ErrorActualizacion("sin internet")
     monkeypatch.setattr(actualizador, "descargar_si_hay", sin_red)
     assert ui_resp.BuscadorActualizaciones(tmp_path).descargar() is None
     hilo = ui_resp.BuscadorActualizaciones(tmp_path).iniciar()
     hilo.join(5)
     assert not hilo.is_alive()
+
+
+def test_al_abrir_espera_la_descarga_y_muestra_el_avance(monkeypatch, descargas):
+    def baja(carpeta: Path, avance) -> Path:
+        avance(35, 100)
+        return carpeta / "NidoAguila-Setup-99.0.0.exe"
+    monkeypatch.setattr(actualizador, "descargar_si_hay", baja)
+    assert ui_resp.buscar_al_abrir()
+
+    b = ui_resp.BuscadorActualizaciones()
+    d = ui_resp.DialogoBuscando(b)
+    d.revisar()
+    assert "Buscando" in d.titulo.text() and d.barra.maximum() == 0
+    b.llevamos, b.total = 35, 100
+    d.limite = 0                                    # ya descargando, el límite de la búsqueda no cuenta
+    d.revisar()
+    assert "Descargando" in d.titulo.text() and d.barra.value() == 35 and d.reloj.isActive()
+    b.terminado = True
+    d.revisar()
+    assert d.result() == d.DialogCode.Accepted
+
+
+def test_al_abrir_no_se_queda_esperando_si_internet_no_responde(descargas):
+    d = ui_resp.DialogoBuscando(ui_resp.BuscadorActualizaciones())
+    d.limite = 0
+    d.revisar()
+    assert d.result() == d.DialogCode.Accepted and not d.reloj.isActive()
+
+
+@pytest.mark.parametrize("espera", [True, False])
+def test_arranque_instala_antes_del_login_salvo_que_no_quieran_esperar(monkeypatch, descargas, espera):
+    from nido_aguila import main as m
+    carpeta, abiertos = descargas
+    exe = carpeta / "NidoAguila-Setup-99.0.0.exe"
+    exe.write_bytes(b"x")
+    logins: list[int] = []
+    monkeypatch.delenv("NIDO_SIN_ACTUALIZAR", raising=False)
+    monkeypatch.setattr(m, "QApplication", lambda _a: QApplication.instance())
+    monkeypatch.setattr(m, "_marcar_en_uso", lambda: None)
+    monkeypatch.setattr(actualizador, "es_programa_instalado", lambda: True)
+    monkeypatch.setattr(m, "buscar_al_abrir", lambda: espera)
+    monkeypatch.setattr(m, "pedir_sesion", lambda _c: logins.append(1))
+    assert m.main() == 0
+    assert abiertos == [(exe, espera)]              # sin esperar: se instala al cerrar y no se reabre
+    assert len(logins) == (0 if espera else 1)

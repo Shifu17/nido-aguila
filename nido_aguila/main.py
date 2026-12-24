@@ -16,7 +16,7 @@ from nido_aguila.servicios import actualizador, respaldo
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.ui.login import pedir_sesion
-from nido_aguila.ui.respaldos import BuscadorActualizaciones
+from nido_aguila.ui.respaldos import buscar_al_abrir
 from nido_aguila.ui.ventana_principal import VentanaPrincipal
 
 
@@ -43,12 +43,10 @@ def main() -> int:
         QMessageBox.critical(None, "Nido Águila", str(e))
         return 1
     actualizar = actualizador.es_programa_instalado() and not os.environ.get("NIDO_SIN_ACTUALIZAR")
-    if actualizar and instalar_pendiente(con, abrir_despues=True):
-        con.close()                 # se quedó una actualización descargada: se instala y se reabre sola
+    if actualizar and buscar_al_abrir() and instalar_pendiente(con, abrir_despues=True):
+        con.close()                 # se instala la versión nueva y el programa se reabre solo
         return 0
     _respaldo(con)
-    if actualizar:
-        BuscadorActualizaciones().iniciar()
     try:
         # Al cerrar sesión se vuelve al login; al cerrar la ventana se sale del programa.
         while True:

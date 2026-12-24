@@ -56,7 +56,7 @@ Un recibo equivocado no se borra: un administrador lo **cancela con motivo** en 
 
 ## 8. Actualizaciones
 
-El programa se actualiza solo, sin preguntar: cuando hay internet, descarga la versión nueva mientras se trabaja y la instala **al cerrar el programa** (antes hace un respaldo). Si la computadora se apagó sin cerrarlo, la instala la siguiente vez que se abre y se vuelve a abrir solo. Para no esperar, en **Ajustes → Respaldos → Buscar actualizaciones** se instala en ese momento.
+El programa se actualiza solo, sin preguntar: **al abrirlo** busca si hay una versión nueva, la descarga, hace un respaldo, la instala y se vuelve a abrir solo, antes del inicio de sesión. Si hay prisa, **Entrar sin esperar** deja entrar de una vez y la instala al cerrar el programa. Sin internet, abre normal. También, en **Ajustes → Respaldos → Buscar actualizaciones** se instala en ese momento.
 
 ## 9. Si algo pasa
 

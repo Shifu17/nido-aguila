@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QHBoxLayout, QPlainTextEdit,
-                               QProgressDialog, QVBoxLayout, QWidget)
+                               QProgressBar, QProgressDialog, QVBoxLayout, QWidget)
 
 from nido_aguila import __version__
 from nido_aguila.servicios import actualizador, respaldo
@@ -90,8 +91,8 @@ class PestanaRespaldos(QWidget):
         caja.addWidget(self.tabla, 1)
 
         caja.addWidget(etiqueta("Versión del programa", "titulo2"))
-        self.version = etiqueta(f"Nido Águila {__version__}. Al abrir, el programa revisa si hay una versión "
-                                "nueva en internet y pregunta antes de instalarla.", "ayuda")
+        self.version = etiqueta(f"Nido Águila {__version__}. Al abrir, el programa busca en internet si hay "
+                                "una versión nueva y la instala antes del inicio de sesión.", "ayuda")
         caja.addWidget(self.version)
         buscar = boton("Buscar actualizaciones")
         buscar.clicked.connect(self._buscar)
@@ -266,11 +267,13 @@ def ofrecer_actualizacion(padre: QWidget | None, con: sqlite3.Connection, noveda
 class BuscadorActualizaciones:
     """Busca y descarga la versión nueva en otro hilo, sin preguntar ni trabar el programa.
 
-    No avisa nada: el instalador queda en `actualizador.carpeta_descargas()` y main.py lo instala al
-    cerrar el programa (o al abrirlo, si no se alcanzó)."""
+    El instalador queda en `actualizador.carpeta_descargas()` y main.py lo instala. `DialogoBuscando`
+    consulta `llevamos`, `total` y `terminado` para mostrar el avance."""
 
     def __init__(self, carpeta: Path | None = None) -> None:
         self.carpeta = carpeta or actualizador.carpeta_descargas()
+        self.llevamos = self.total = 0
+        self.terminado = False
 
     def iniciar(self) -> threading.Thread:
         hilo = threading.Thread(target=self.descargar, daemon=True)
@@ -279,6 +282,68 @@ class BuscadorActualizaciones:
 
     def descargar(self) -> Path | None:
         try:
-            return actualizador.descargar_si_hay(self.carpeta)
+            return actualizador.descargar_si_hay(self.carpeta, avance=self._avance)
         except (actualizador.ErrorActualizacion, OSError):
             return None                             # sin internet o sin espacio: se revisa la próxima vez
+        finally:
+            self.terminado = True
+
+    def _avance(self, llevamos: int, total: int) -> None:
+        self.llevamos, self.total = llevamos, total
+
+
+ESPERA_BUSQUEDA = 10        # segundos: si para entonces no empezó la descarga, se entra sin esperar más
+
+
+class DialogoBuscando(QDialog):
+    """Al abrir el programa, antes del inicio de sesión: busca la versión nueva y muestra la descarga.
+
+    Se cierra solo. Rechazado = el usuario prefirió entrar; la descarga sigue y se instala al cerrar."""
+
+    def __init__(self, buscador: BuscadorActualizaciones) -> None:
+        super().__init__()
+        self.buscador = buscador
+        self.limite = time.monotonic() + ESPERA_BUSQUEDA
+        self.setWindowTitle("Nido Águila")
+        self.setFixedWidth(440)
+        caja = QVBoxLayout(self)
+        caja.setContentsMargins(28, 24, 28, 20)
+        caja.setSpacing(12)
+        self.titulo = etiqueta("Buscando actualizaciones…", "titulo2")
+        self.detalle = etiqueta(f"Tienes la versión {__version__}.", "subtitulo")
+        self.barra = QProgressBar()
+        self.barra.setTextVisible(False)
+        self.barra.setRange(0, 0)                   # sin medida todavía: solo se mueve
+        entrar = boton("Entrar sin esperar")
+        entrar.setToolTip("La actualización se instala al cerrar el programa")
+        entrar.setAutoDefault(False)
+        entrar.clicked.connect(self.reject)
+        caja.addWidget(self.titulo)
+        caja.addWidget(self.detalle)
+        caja.addWidget(self.barra)
+        fila = QHBoxLayout()
+        fila.addStretch()
+        fila.addWidget(entrar)
+        caja.addLayout(fila)
+        self.reloj = QTimer(self)
+        self.reloj.timeout.connect(self.revisar)
+        self.reloj.start(100)
+
+    def revisar(self) -> None:
+        b = self.buscador
+        if b.terminado or (not b.llevamos and time.monotonic() > self.limite):
+            self.reloj.stop()
+            self.accept()
+        elif b.llevamos:
+            self.titulo.setText("Descargando la versión nueva…")
+            self.detalle.setText("Al terminar se instala y el programa se vuelve a abrir solo.")
+            if b.total:
+                self.barra.setRange(0, 100)
+                self.barra.setValue(min(100, b.llevamos * 100 // b.total))
+
+
+def buscar_al_abrir() -> bool:
+    """Busca y descarga la versión nueva mostrando el avance. False si el usuario prefirió no esperar."""
+    buscador = BuscadorActualizaciones()
+    buscador.iniciar()
+    return bool(DialogoBuscando(buscador).exec())

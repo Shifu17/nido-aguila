@@ -243,7 +243,8 @@ es la de la categoría.</li>
 <li>Conecta la <b>USB del club</b> por lo menos una vez a la semana: la copia se hace sola. Guárdala en un lugar
 seguro, porque lleva datos de menores.</li>
 <li>Para regresar a un respaldo, un administrador entra a «Ajustes», pestaña «Respaldos», y presiona «Restaurar…».</li>
-<li>Las actualizaciones se descargan solas y se instalan al cerrar el programa.</li>
+<li>Al abrir, el programa busca si hay una versión nueva, la instala y se vuelve a abrir solo. Si llevas prisa,
+presiona «Entrar sin esperar»: se instala al cerrar el programa.</li>
 </ul>
 """),
     Tema("problemas", "Si algo pasa", """

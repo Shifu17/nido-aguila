@@ -24,7 +24,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 **Club Nido Águila** es un sistema de escritorio a la medida para la administración del club. Funciona en la computadora del club, **sin internet y sin pagos mensuales**: lleva el registro de las familias inscritas, genera las mensualidades con becas y descuentos, cobra con recibo foliado, avisa a los padres por WhatsApp y entrega reportes listos en Excel y PDF.
 
-> **Estado al 23 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club (versión **1.2.0**).
+> **Estado al 23 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club (versión **1.2.1**).
 > Falta la instalación en la computadora del club y la capacitación del personal.
 
 <p align="center"><img src="docs/capturas/inicio.png" alt="Pantalla de inicio" width="92%"></p>
@@ -132,7 +132,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 3. La primera vez el programa pide crear al administrador: anota el usuario, la contraseña y el **código de recuperación**.
 
 - Requiere Windows 10 u 11 (64 bits). No pide permisos de administrador.
-- **Se actualiza solo:** descarga la versión nueva en segundo plano y la instala al cerrar el programa, después de respaldar los datos.
+- **Se actualiza solo:** al abrir busca si hay una versión nueva, respalda los datos y la instala antes del inicio de sesión. Con «Entrar sin esperar» se instala al cerrar.
 - Los datos se guardan en `%LOCALAPPDATA%\NidoAguila`; actualizar o desinstalar no los borra.
 
 La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el personal del club.
@@ -141,6 +141,7 @@ La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el p
 
 | Versión | Fecha | Cambios |
 |:-:|:-:|---|
+| **1.2.1** | 23/12/2026 | **Actualización al abrir**: el programa busca la versión nueva y la instala antes del inicio de sesión, con barra de avance y la opción de entrar sin esperar |
 | **1.2.0** | 23/12/2026 | **Carga masiva**: registra a muchos jugadores y a sus tutores de una vez con una plantilla de Excel, con revisión de cada renglón antes de guardar |
 | **1.1.0** | 23/12/2026 | **Cobrar** y **Avisos** más claros, por pasos. **Ayuda** en cada pantalla (F1). **CURP** del jugador, varios **grupos** por categoría, **recargos** por pago tardío, **documentos** entregados y aviso de adeudos en bajas y reingresos |
 | **1.0.2** | 09/12/2026 | Repositorio con nombre definitivo; actualizaciones a prueba de cambios de nombre. Imágenes del sistema actualizadas |

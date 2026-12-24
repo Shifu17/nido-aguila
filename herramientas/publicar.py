@@ -50,7 +50,7 @@ def main() -> None:
     if subprocess.run([cli, "release", "view", etiqueta], cwd=RAIZ, capture_output=True).returncode == 0:
         sys.exit(f"Ya existe el Release {etiqueta}: sube la versión en nido_aguila/__init__.py.")
     notas = (f"{sys.argv[1].strip()}\n\n**Para instalar:** descarga `{instalador.name}` y ábrelo. "
-             "Si ya tienes Nido Águila, el programa avisa solo de esta versión al abrirlo.\n\n"
+             "Si ya tienes Nido Águila, el programa se actualiza solo.\n\n"
              "Windows puede mostrar «Windows protegió su PC» porque el instalador no está firmado: "
              "«Más información» → «Ejecutar de todas formas».")
     r = subprocess.run([cli, "release", "create", etiqueta, str(instalador), str(huella), "--target", "main",

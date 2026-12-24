@@ -342,6 +342,13 @@ def main() -> None:
     v.ajustes.respaldos.cargar()
     guardar(v, salida, "52_respaldos")
     guardar(ui_resp.DialogoUsb(v, [usb]), salida, "53_elegir_usb")
+    buscador = ui_resp.BuscadorActualizaciones()     # sin iniciar: no usa la red
+    buscando = ui_resp.DialogoBuscando(buscador)
+    guardar(buscando, salida, "54_buscando")
+    buscador.llevamos, buscador.total = 14_000_000, 35_000_000
+    buscando.revisar()
+    guardar(buscando, salida, "54_descargando")
+    buscando.close()
     guardar(ui_resp.DialogoActualizacion(v, actualizador.Novedad(
         "1.1.0", "- Reporte de asistencia\n- Arreglos en el recibo", actualizador.DESCARGAS + "x.exe",
         actualizador.DESCARGAS + "x.exe.sha256", 35_000_000)), salida, "54_actualizacion")

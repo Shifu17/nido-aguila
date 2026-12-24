@@ -21,7 +21,7 @@ La demo anterior quedó guardada en la etiqueta de git `demo-final` (se puede co
 | Ficha médica | Básica (tipo de sangre, alergias, padecimientos, medicamentos, seguro/servicio médico, notas) + **certificado médico** con fecha de vencimiento y aviso. Solo la ven los administradores |
 | Parte 11 | El club no lleva Excel: se cambia por **captura de saldos iniciales** (qué meses de 2026 ya pagó cada jugador). Mismo precio |
 | Respaldo | Diario automático en carpeta local (se guardan 30) + copia a USB cuando está conectada; aviso si lleva varios días sin USB |
-| Actualizaciones | Se actualiza **solo, sin preguntar** (cambio del 8 dic 2026; antes preguntaba): al abrir revisa GitHub Releases y descarga en segundo plano; al cerrar el programa respalda e instala. Desde Ajustes se puede instalar en el momento |
+| Actualizaciones | Se actualiza **solo, sin preguntar** (cambio del 8 dic 2026; antes preguntaba): al abrir, antes del inicio de sesión, revisa GitHub Releases, descarga con barra de avance, respalda, instala y se reabre (cambio del 23 dic 2026; antes, al cerrar). Con «Entrar sin esperar» se instala al cerrar. Desde Ajustes se puede instalar en el momento |
 
 **Supuestos (se pueden cambiar):** número de jugador automático y editable; el respaldo y el aviso de privacidad se generan en PDF; la credencial con QR, la asistencia y el resto de opcionales quedan fuera.
 
@@ -107,6 +107,8 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 - **Etapa 10 — Mejoras pedidas por el club (23 dic 2026):** migración 7. Menú en dos grupos (día a día y administración); Cobrar en tres pasos (quién, qué y cómo paga) con la lista de familias que deben; Avisos en dos pasos con cuántas familias faltan. Ayuda en cada pantalla (botón o F1) con buscador. CURP del jugador: opcional, validada contra la fecha de nacimiento y sin repetir. Varios grupos por categoría, con entrenador y horario. Recargos automáticos por pago tardío (del 6 al 15, $50; del 16 a fin de mes, otros $50), desde la mensualidad del mes siguiente a la actualización; cada recargo es un cargo aparte que un administrador puede perdonar con motivo. El vencimiento pasa al día 5 si era posterior. Documentos de cada jugador, con escaneo (exige el aviso de privacidad firmado) y copia a la USB. Aviso del adeudo al dar de baja y al reingresar, y en el inicio las bajas que deben. Publicada como versión 1.1.0. 521 pruebas pasan y Pyright sin errores.
 
 - **Carga masiva (23 dic 2026, pedido aparte):** sección nueva «Carga masiva» (solo administradores). Plantilla de Excel con un renglón por jugador y los datos de su tutor; los hermanos se juntan por nombre y teléfono del tutor. Se revisa renglón por renglón sin guardar nada, con las mismas reglas de la inscripción normal, y se cargan los que están bien, con respaldo previo. Subir el archivo otra vez no repite a nadie. Sin cambios en la base. Publicada como versión 1.2.0. 532 pruebas pasan y Pyright sin errores.
+
+- **Versión 1.2.1 (23 dic 2026, pedido aparte):** la actualización se busca, descarga e instala al abrir, antes del inicio de sesión (ventana «Buscando actualizaciones…» con avance). «Entrar sin esperar», o si no hay respuesta en 10 segundos, deja entrar y se instala al cerrar.
 
 ## Pruebas y criterios de aceptación
 

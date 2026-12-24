@@ -5,8 +5,8 @@ import sqlite3
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QSpinBox,
-                               QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit,
+                               QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from nido_aguila.servicios import ajustes, ficha_medica
 from nido_aguila.servicios import cargos as cg
@@ -113,6 +113,11 @@ class DialogoTutor(Formulario):
         self.telefono.setPlaceholderText("10 dígitos")
         self.telefono2 = QLineEdit(svc.telefono_texto(t.telefono2))
         self.correo = QLineEdit(t.correo or "")
+        self.rfc = QLineEdit(t.rfc or "")
+        self.rfc.setPlaceholderText("13 letras y números (opcional)")
+        self.rfc.setMaximumWidth(260)
+        self.domicilio = QLineEdit(t.domicilio or "")
+        self.domicilio.setPlaceholderText("Calle, número, colonia y ciudad")
         self.em_nombre = QLineEdit(t.emergencia_nombre or "")
         self.em_parentesco = QLineEdit(t.emergencia_parentesco or "")
         self.em_parentesco.setPlaceholderText("Abuela, tío, papá…")
@@ -132,6 +137,8 @@ class DialogoTutor(Formulario):
         self.formulario.addRow("Teléfono (WhatsApp)", self.telefono)
         self.formulario.addRow("Otro teléfono", self.telefono2)
         self.formulario.addRow("Correo", self.correo)
+        self.formulario.addRow("RFC", self.rfc)
+        self.formulario.addRow("Domicilio", self.domicilio)
         self.seccion("Contacto de emergencia")
         self.formulario.addRow("Nombre", self.em_nombre)
         self.formulario.addRow("Parentesco", self.em_parentesco)
@@ -148,7 +155,7 @@ class DialogoTutor(Formulario):
         firma = iso(self.fecha_firma.fecha("la fecha de firma")) if self.firmo.isChecked() else None
         t = svc.Tutor(self.tutor_id, self.nombre.text(), self.telefono.text(), self.telefono2.text(),
                       self.correo.text(), self.em_nombre.text(), self.em_parentesco.text(), self.em_telefono.text(),
-                      firma, self.notas.text())
+                      firma, self.notas.text(), self.rfc.text(), self.domicilio.text())
         if self.tutor_id is None:
             mismos = svc.tutores_con_telefono(self.con, self.telefono.text())
             if mismos and not confirmar(self, "Ya hay un tutor con ese teléfono: "
@@ -157,6 +164,73 @@ class DialogoTutor(Formulario):
                 return False
         self.tutor_id = svc.guardar_tutor(self.con, self.sesion, t)
         return None
+
+
+class CamposFicha:
+    """Los campos de la ficha médica: los usan su diálogo y la inscripción de un jugador."""
+
+    def __init__(self, f: ficha_medica.Ficha) -> None:
+        self.sangre = QComboBox()
+        self.sangre.addItem("No se sabe", "")
+        for tipo in ficha_medica.TIPOS_SANGRE:
+            self.sangre.addItem(tipo, tipo)
+        self.sangre.setFixedWidth(140)
+        self.alergias, self.padecimientos, self.medicamentos = QLineEdit(), QLineEdit(), QLineEdit()
+        self.servicio = QComboBox()
+        self.servicio.setEditable(True)
+        self.servicio.addItems(ficha_medica.SERVICIOS_MEDICOS)
+        self.notas = QLineEdit()
+        for campo, ejemplo in ((self.alergias, "Medicamentos, alimentos, picaduras…"),
+                               (self.padecimientos, "Asma, diabetes, lesiones…"),
+                               (self.medicamentos, "Los que toma de forma regular")):
+            campo.setPlaceholderText(ejemplo)
+        self.cert_fecha, self.cert_vence = CampoFecha(None), CampoFecha(None)
+        self.cert_fecha.editingFinished.connect(self._sugerir_vencimiento)
+        self.poner(f)
+
+    def poner(self, f: ficha_medica.Ficha) -> None:
+        self.sangre.setCurrentIndex(max(0, self.sangre.findData(f.tipo_sangre)))
+        self.alergias.setText(f.alergias)
+        self.padecimientos.setText(f.padecimientos)
+        self.medicamentos.setText(f.medicamentos)
+        self.servicio.setEditText(f.servicio_medico)
+        self.notas.setText(f.notas)
+        for campo, valor in ((self.cert_fecha, f.certificado_fecha), (self.cert_vence, f.certificado_vence)):
+            if valor:
+                campo.poner(de_iso(valor))
+            else:
+                campo.clear()
+
+    def widgets(self) -> list[QWidget]:
+        return [self.sangre, self.alergias, self.padecimientos, self.medicamentos, self.servicio, self.notas,
+                self.cert_fecha, self.cert_vence]
+
+    def agregar_a(self, forma: QFormLayout) -> None:
+        for texto, w in (("Tipo de sangre", self.sangre), ("Alergias", self.alergias),
+                         ("Padecimientos", self.padecimientos), ("Medicamentos", self.medicamentos),
+                         ("Servicio médico", self.servicio), ("Notas", self.notas)):
+            forma.addRow(texto, w)
+        titulo = etiqueta("Certificado médico", "titulo2")
+        titulo.setContentsMargins(0, 8, 0, 0)
+        forma.addRow(titulo)
+        forma.addRow("Fecha del certificado", self.cert_fecha)
+        forma.addRow("Vence", self.cert_vence)
+
+    def _sugerir_vencimiento(self) -> None:
+        """Al escribir la fecha del certificado, propone que venza en un año."""
+        if self.cert_vence.vacia() and not self.cert_fecha.vacia():
+            try:
+                self.cert_vence.poner(sumar_anios(self.cert_fecha.fecha(), 1))
+            except ValueError:
+                pass
+
+    def leer(self) -> ficha_medica.Ficha:
+        expedido = None if self.cert_fecha.vacia() else iso(self.cert_fecha.fecha("la fecha del certificado"))
+        vence = None if self.cert_vence.vacia() else iso(self.cert_vence.fecha("el vencimiento del certificado"))
+        return ficha_medica.Ficha(
+            self.sangre.currentData() or "", self.alergias.text().strip(), self.padecimientos.text().strip(),
+            self.medicamentos.text().strip(), self.servicio.currentText().strip(), self.notas.text().strip(),
+            expedido, vence)
 
 
 class DialogoJugador(Formulario):
@@ -206,9 +280,45 @@ class DialogoJugador(Formulario):
             otro = self.botones.addButton("Guardar e inscribir a otro hermano",
                                           QDialogButtonBox.ButtonRole.ActionRole)
             otro.clicked.connect(self._guardar_y_otro)
+        self.ficha: CamposFicha | None = None
+        if jugador is None and sesion.es_admin:
+            self._agregar_ficha()
         self.nacimiento.textChanged.connect(self._actualizar_categoria)
         self.categoria.currentIndexChanged.connect(self._actualizar_categoria)
         self._actualizar_categoria()
+
+    def _agregar_ficha(self) -> None:
+        """La ficha médica, a la derecha (solo administradores). Se puede dejar vacía y capturar después."""
+        self.ficha = CamposFicha(ficha_medica.Ficha())
+        self.nota_ficha = etiqueta("", "ayuda")
+        derecha = QFormLayout()
+        derecha.setSpacing(10)
+        derecha.addRow(etiqueta("Ficha médica (opcional)", "titulo2"))
+        derecha.addRow(self.nota_ficha)
+        self.ficha.agregar_a(derecha)
+        caja = self.layout()
+        assert isinstance(caja, QVBoxLayout)
+        caja.removeItem(self.formulario)
+        columnas = QHBoxLayout()
+        columnas.setSpacing(28)
+        columnas.addLayout(self.formulario, 1)
+        columnas.addLayout(derecha, 1)
+        caja.insertLayout(0, columnas)
+        self.setMinimumWidth(980)
+        self.tutor.currentTextChanged.connect(self._ficha_disponible)
+        self._ficha_disponible()
+
+    def _ficha_disponible(self, *_args) -> None:
+        """Sin el aviso de privacidad firmado no se captura la ficha."""
+        assert self.ficha is not None
+        tutor_id = self.tutor.tutor_id()
+        firmado = tutor_id is not None and svc.obtener_tutor(self.con, tutor_id).consentimiento_fecha is not None
+        for w in self.ficha.widgets():
+            w.setEnabled(firmado)
+        self.nota_ficha.setText(
+            "Dato confidencial: solo lo ven los administradores." if firmado
+            else "Elige al tutor para capturarla." if tutor_id is None
+            else "El tutor todavía no firma el aviso de privacidad: regístralo en sus datos para capturarla.")
 
     def _nuevo_tutor(self) -> None:
         d = DialogoTutor(self, self.con, self.sesion)
@@ -244,8 +354,7 @@ class DialogoJugador(Formulario):
             self.que_toca.setText(f"{anios} años. No hay categoría para nacidos en {nacimiento.year}: "
                                   "elígela a mano.")
         else:
-            self.que_toca.setText(f"{anios} años. Le toca la categoría {c.nombre} "
-                                  f"(mensualidad {formato(c.cuota)}).")
+            self.que_toca.setText(f"{anios} años. Le toca la categoría {c.nombre}.")
 
     def guardar(self) -> bool | None:
         tutor_id = self.tutor.tutor_id()
@@ -254,9 +363,12 @@ class DialogoJugador(Formulario):
         nacimiento = self.nacimiento.fecha("la fecha de nacimiento")
         categoria = self.categoria.currentData()
         if self.original is None:
-            svc.inscribir_jugador(self.con, self.sesion, tutor_id, self.nombre.text(), nacimiento, categoria,
-                                  self.numero.value(), self.alta.fecha("la fecha de alta"), self.curp.text(),
-                                  self.grupo.currentData())
+            # Deshabilitada = el tutor no ha firmado: no se guarda.
+            con_ficha = self.ficha is not None and self.ficha.sangre.isEnabled()
+            ficha_medica.inscribir_con_ficha(
+                self.con, self.sesion, self.ficha.leer() if self.ficha and con_ficha else ficha_medica.Ficha(),
+                tutor_id, self.nombre.text(), nacimiento, categoria, self.numero.value(),
+                self.alta.fecha("la fecha de alta"), self.curp.text(), self.grupo.currentData())
             self.inscritos.append(" ".join(self.nombre.text().split()))
         else:
             svc.editar_jugador(self.con, self.sesion, self.original.id, tutor_id, self.nombre.text(), nacimiento,
@@ -279,6 +391,8 @@ class DialogoJugador(Formulario):
         self.nacimiento.clear()
         self.categoria.setCurrentIndex(0)
         self.numero.setValue(svc.siguiente_numero(self.con))
+        if self.ficha is not None:
+            self.ficha.poner(ficha_medica.Ficha())        # la del siguiente hermano empieza vacía
         self.nombre.setFocus()
 
 
@@ -369,64 +483,23 @@ class DialogoFicha(Formulario):
         self.setMinimumWidth(500)
         self.con, self.sesion, self.jugador = con, sesion, fila.jugador
         f = ficha_medica.leer_ficha(con, sesion, fila.jugador.id)
-        self.sangre = QComboBox()
-        self.sangre.addItem("No se sabe", "")
-        for tipo in ficha_medica.TIPOS_SANGRE:
-            self.sangre.addItem(tipo, tipo)
-        self.sangre.setCurrentIndex(max(0, self.sangre.findData(f.tipo_sangre)))
-        self.sangre.setFixedWidth(140)
-        self.alergias = QLineEdit(f.alergias)
-        self.padecimientos = QLineEdit(f.padecimientos)
-        self.medicamentos = QLineEdit(f.medicamentos)
-        self.servicio = QComboBox()
-        self.servicio.setEditable(True)
-        self.servicio.addItems(ficha_medica.SERVICIOS_MEDICOS)
-        self.servicio.setEditText(f.servicio_medico)
-        self.notas = QLineEdit(f.notas)
-        for campo, ejemplo in ((self.alergias, "Medicamentos, alimentos, picaduras…"),
-                               (self.padecimientos, "Asma, diabetes, lesiones…"),
-                               (self.medicamentos, "Los que toma de forma regular")):
-            campo.setPlaceholderText(ejemplo)
-        self.cert_fecha = CampoFecha(de_iso(f.certificado_fecha) if f.certificado_fecha else None)
-        self.cert_vence = CampoFecha(de_iso(f.certificado_vence) if f.certificado_vence else None)
+        self.campos = CamposFicha(f)
         self.estado = etiqueta(ficha_medica.estado_certificado(f.certificado_vence).texto, "ayuda")
         if not ficha_medica.tiene_consentimiento(con, fila.jugador.id):
             alerta = etiqueta("El tutor todavía no firma el aviso de privacidad. Regístralo en sus datos antes de "
                               "capturar la ficha médica.", "advertencia")
             self.formulario.addRow(alerta)
-            for w in (self.sangre, self.alergias, self.padecimientos, self.medicamentos, self.servicio, self.notas,
-                      self.cert_fecha, self.cert_vence, self.boton_guardar):
+            for w in (*self.campos.widgets(), self.boton_guardar):
                 w.setEnabled(False)
         self.formulario.addRow("Jugador", etiqueta(f"#{fila.jugador.numero} {fila.jugador.nombre} · "
                                                    f"tutor {fila.tutor}"))
-        self.formulario.addRow("Tipo de sangre", self.sangre)
-        self.formulario.addRow("Alergias", self.alergias)
-        self.formulario.addRow("Padecimientos", self.padecimientos)
-        self.formulario.addRow("Medicamentos", self.medicamentos)
-        self.formulario.addRow("Servicio médico", self.servicio)
-        self.formulario.addRow("Notas", self.notas)
-        self.seccion("Certificado médico")
-        self.formulario.addRow("Fecha del certificado", self.cert_fecha)
-        self.formulario.addRow("Vence", self.cert_vence)
+        self.campos.agregar_a(self.formulario)
         self.formulario.addRow("", self.estado)
         self.formulario.addRow(etiqueta("Dato confidencial: solo lo ven los administradores y cada consulta queda "
                                         "registrada.", "ayuda"))
-        self.cert_fecha.editingFinished.connect(self._sugerir_vencimiento)
-
-    def _sugerir_vencimiento(self) -> None:
-        """Al escribir la fecha del certificado, propone que venza en un año."""
-        if self.cert_vence.vacia() and not self.cert_fecha.vacia():
-            try:
-                self.cert_vence.poner(sumar_anios(self.cert_fecha.fecha(), 1))
-            except ValueError:
-                pass
 
     def guardar(self) -> bool | None:
-        expedido = None if self.cert_fecha.vacia() else iso(self.cert_fecha.fecha("la fecha del certificado"))
-        vence = None if self.cert_vence.vacia() else iso(self.cert_vence.fecha("el vencimiento del certificado"))
-        ficha_medica.guardar_ficha(self.con, self.sesion, self.jugador.id, ficha_medica.Ficha(
-            self.sangre.currentData() or "", self.alergias.text(), self.padecimientos.text(),
-            self.medicamentos.text(), self.servicio.currentText(), self.notas.text(), expedido, vence))
+        ficha_medica.guardar_ficha(self.con, self.sesion, self.jugador.id, self.campos.leer())
         return None
 
 

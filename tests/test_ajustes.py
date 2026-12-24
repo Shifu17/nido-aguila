@@ -100,32 +100,45 @@ def test_categoria_para_anio(con):
     assert nombre_categoria(con, 2005) is None
 
 
-def test_cambiar_cuota_queda_en_bitacora(con, admin):
-    cat = next(c for c in a.listar_categorias(con) if c.nombre == "2015")
-    a.guardar_categoria(con, admin, replace(cat, cuota=65000))
-    assert next(c for c in a.listar_categorias(con) if c.nombre == "2015").cuota == 65000
-    assert ultima_bitacora(con) == ("cambio de cuota", "2015: $600.00 → $650.00")
+def test_cambiar_la_mensualidad_queda_en_bitacora(con, admin):
+    mensualidad = a.listar_conceptos(con)[0]
+    assert mensualidad.precio == 60000                       # la que ya tenían todas las categorías
+    a.guardar_concepto(con, admin, replace(mensualidad, precio=65000))
+    assert a.listar_conceptos(con)[0].precio == 65000
+    assert ultima_bitacora(con) == ("cambio de precio", "Mensualidad: $600.00 → $650.00")
+
+
+def test_enlace_del_grupo_de_whatsapp(con, admin):
+    a.guardar_general(con, admin, "Club", 10, 3, grupo_whatsapp=" chat.whatsapp.com/AbCdEf123456?mode=ac_t ")
+    assert a.leer_general(con).grupo_whatsapp == "https://chat.whatsapp.com/AbCdEf123456"
+    assert "AbCdEf" not in str([tuple(f) for f in con.execute("SELECT detalle FROM bitacora")])
+    a.guardar_general(con, admin, "Club", 10, 3)              # sin decirlo, se conserva
+    assert a.leer_general(con).grupo_whatsapp
+    for malo in ("https://otro.com/AbCdEf123456", "https://chat.whatsapp.com.otro.com/AbCdEf123456", "hola"):
+        with pytest.raises(ErrorUsuario, match="enlace del grupo"):
+            a.guardar_general(con, admin, "Club", 10, 3, grupo_whatsapp=malo)
+    a.guardar_general(con, admin, "Club", 10, 3, grupo_whatsapp="")
+    assert a.leer_general(con).grupo_whatsapp == ""
 
 
 def test_nueva_categoria_y_anios_que_se_enciman(con, admin):
     with pytest.raises(ErrorUsuario, match="'2016'"):
-        a.guardar_categoria(con, admin, a.Categoria(None, "2016-2017", 2016, 2017, 60000))
+        a.guardar_categoria(con, admin, a.Categoria(None, "2016-2017", 2016, 2017))
     # Se desactivan 2016 y 2017 y entonces sí se puede crear la categoría combinada.
     for c in a.listar_categorias(con):
         if c.nombre in ("2016", "2017"):
             a.guardar_categoria(con, admin, replace(c, activa=False))
-    nueva = a.guardar_categoria(con, admin, a.Categoria(None, "2016-2017", 2016, 2017, 55000, orden=7))
+    nueva = a.guardar_categoria(con, admin, a.Categoria(None, "2016-2017", 2016, 2017, orden=7))
     assert nombre_categoria(con, 2017) == "2016-2017"
     assert nueva > 0
 
 
 @pytest.mark.parametrize("cat, mensaje", [
-    (a.Categoria(None, " ", None, None, 0), "nombre"),
-    (a.Categoria(None, "X", 2019, None, 0), "los dos años"),
-    (a.Categoria(None, "X", 2020, 2019, 0), "no puede ser mayor"),
-    (a.Categoria(None, "X", 1980, 1981, 0), "entre 1990"),
-    (a.Categoria(None, "X", None, None, -1), "negativa"),
-    (a.Categoria(None, "femenil", None, None, 0), "Ya existe"),
+    (a.Categoria(None, " ", None, None), "nombre"),
+    (a.Categoria(None, "X", 2019, None), "los dos años"),
+    (a.Categoria(None, "X", 2020, 2019), "no puede ser mayor"),
+    (a.Categoria(None, "X", 1980, 1981), "entre 1990"),
+    (a.Categoria(None, "femenil", None, None), "Ya existe"),
 ])
 def test_categoria_invalida(con, admin, cat, mensaje):
     with pytest.raises(ErrorUsuario, match=mensaje):
@@ -183,6 +196,5 @@ def test_reglas_de_conceptos(con, admin):
         a.guardar_concepto(con, admin, replace(mensualidad, tipo="otro"))
     with pytest.raises(ErrorUsuario, match="Ya existe"):
         a.guardar_concepto(con, admin, a.Concepto(None, "uniforme", "uniforme", 0, False))
-    # La mensualidad nunca guarda precio propio: usa la cuota de la categoría.
-    a.guardar_concepto(con, admin, replace(mensualidad, precio=99900))
-    assert a.listar_conceptos(con)[0].precio == 0
+    with pytest.raises(ErrorUsuario, match="de cuánto es"):
+        a.guardar_concepto(con, admin, replace(mensualidad, precio=0))

@@ -1,4 +1,4 @@
-"""Pantalla de Ajustes (solo administradores): cuotas, grupos, recargos, descuentos, conceptos, documentos…"""
+"""Pantalla de Ajustes (solo administradores): categorías, grupos, recargos, descuentos, conceptos, documentos…"""
 from __future__ import annotations
 
 import sqlite3
@@ -28,7 +28,7 @@ class PaginaAjustes(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Ajustes", "Datos del club, cuotas, recargos, descuentos, conceptos, usuarios y respaldos.",
+        encabezado(caja, "Ajustes", "Datos del club, categorías, recargos, descuentos, conceptos, usuarios y respaldos.",
                    "ajustes")
         self.pestanas = QTabWidget()
         self.general = PestanaGeneral(con, sesion)
@@ -83,6 +83,10 @@ class PestanaGeneral(QWidget):
         self.domicilio.setPlaceholderText("Calle, número, colonia y ciudad")
         self.telefono = QLineEdit(g.telefono)
         self.telefono.setPlaceholderText("Teléfono o WhatsApp del club")
+        self.grupo = QLineEdit(g.grupo_whatsapp)
+        self.grupo.setPlaceholderText("https://chat.whatsapp.com/…")
+        self.grupo.setToolTip("En WhatsApp: abre el grupo, toca su nombre y elige «Invitar mediante enlace»")
+        self.grupo.setMaximumWidth(420)
         self.nombre.setMaximumWidth(420)
         self.domicilio.setMaximumWidth(420)
         self.telefono.setMaximumWidth(220)
@@ -94,6 +98,7 @@ class PestanaGeneral(QWidget):
         forma.addRow("Nombre del club", self.nombre)
         forma.addRow("Domicilio", self.domicilio)
         forma.addRow("Teléfono", self.telefono)
+        forma.addRow("Grupo de WhatsApp", self.grupo)
         forma.addRow("La mensualidad vence el día", self.dia)
         forma.addRow("Recordatorio por WhatsApp", self.aviso)
         caja.addLayout(forma)
@@ -126,7 +131,7 @@ class PestanaGeneral(QWidget):
     def _guardar(self) -> None:
         try:
             ajustes.guardar_general(self.con, self.sesion, self.nombre.text(), self.dia.value(), self.aviso.value(),
-                                    self.domicilio.text(), self.telefono.text())
+                                    self.domicilio.text(), self.telefono.text(), self.grupo.text())
         except ErrorUsuario as e:
             error(self, str(e))
             return
@@ -153,7 +158,7 @@ class DialogoCategoria(Formulario):
                  categoria: ajustes.Categoria | None) -> None:
         super().__init__(padre, "Nueva categoría" if categoria is None else "Editar categoría")
         self.con, self.sesion = con, sesion
-        self.original = categoria or ajustes.Categoria(None, "", None, None, 0, orden=99)
+        self.original = categoria or ajustes.Categoria(None, "", None, None, orden=99)
         c = self.original
         anio = hoy().year
         self.nombre = QLineEdit(c.nombre)
@@ -164,7 +169,6 @@ class DialogoCategoria(Formulario):
             s.setRange(1990, anio)
             s.setValue(v or anio - 10)
             s.setFixedWidth(110)
-        self.cuota = CampoDinero(c.cuota)
         self.orden = QSpinBox()
         self.orden.setRange(0, 999)
         self.orden.setValue(c.orden)
@@ -179,7 +183,6 @@ class DialogoCategoria(Formulario):
         self.formulario.addRow("Nombre", self.nombre)
         self.formulario.addRow("", self.por_anio)
         self.formulario.addRow("Nacidos de", anios)
-        self.formulario.addRow("Mensualidad", self.cuota)
         self.formulario.addRow("Orden en listas", self.orden)
         self.formulario.addRow("", self.activa)
         self.formulario.addRow(etiqueta("Sin año de nacimiento (por ejemplo Femenil), la categoría se elige a mano "
@@ -196,7 +199,7 @@ class DialogoCategoria(Formulario):
         c = replace(self.original, nombre=self.nombre.text(),
                     anio_desde=self.desde.value() if por_anio else None,
                     anio_hasta=self.hasta.value() if por_anio else None,
-                    cuota=self.cuota.centavos(), orden=self.orden.value(), activa=self.activa.isChecked())
+                    orden=self.orden.value(), activa=self.activa.isChecked())
         ajustes.guardar_categoria(self.con, self.sesion, c)
 
 
@@ -206,13 +209,14 @@ class PestanaCategorias(QWidget):
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
         caja.addWidget(etiqueta("Cada año de nacimiento pertenece a una sola categoría. Las categorías no se borran: "
-                                "se desactivan al cambiar de temporada. Cambiar una cuota no altera lo ya cobrado.",
+                                "se desactivan al cambiar de temporada. La mensualidad es la misma para todas: se "
+                                "cambia en «Conceptos».",
                                 "ayuda"))
         nueva, editar = boton("Nueva categoría", "primario"), boton("Editar")
         nueva.clicked.connect(lambda: self._abrir(None))
         editar.clicked.connect(self._editar)
         caja.addLayout(barra(nueva, editar))
-        self.tabla = tabla(["Categoría", "Años de nacimiento", "Mensualidad", "Estado"])
+        self.tabla = tabla(["Categoría", "Años de nacimiento", "Estado"])
         self.tabla.doubleClicked.connect(self._editar)
         caja.addWidget(self.tabla)
         self.cargar()
@@ -229,8 +233,7 @@ class PestanaCategorias(QWidget):
                 anios = f"{c.anio_desde} a {c.anio_hasta}"
             self.tabla.setItem(i, 0, celda(c.nombre, dato=c))
             self.tabla.setItem(i, 1, celda(anios))
-            self.tabla.setItem(i, 2, celda(formato(c.cuota), derecha=True))
-            self.tabla.setItem(i, 3, celda("Activa" if c.activa else "Inactiva"))
+            self.tabla.setItem(i, 2, celda("Activa" if c.activa else "Inactiva"))
         ajustar_columnas(self.tabla)
 
     def _editar(self) -> None:
@@ -285,7 +288,7 @@ class PestanaGrupos(QWidget):
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
         caja.addWidget(etiqueta("Una categoría puede tener varios grupos (por ejemplo 2015 A y 2015 B), cada uno con "
-                                "su entrenador y horario. La cuota es la de la categoría. El grupo de cada jugador se "
+                                "su entrenador y horario. El grupo de cada jugador se "
                                 "elige en sus datos.", "ayuda"))
         nuevo, editar = boton("Nuevo grupo", "primario"), boton("Editar")
         nuevo.clicked.connect(lambda: self._abrir(None))
@@ -392,8 +395,8 @@ class PestanaHermanos(QWidget):
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
         caja.addWidget(etiqueta(
-            "Descuento en la mensualidad según cuántos hermanos activos tiene el tutor. El hijo con la cuota más "
-            "alta paga completo y el descuento se aplica del 2.º hijo en adelante. La última fila vale también "
+            "Descuento en la mensualidad según cuántos hermanos activos tiene el tutor. El hijo "
+            "mayor paga completo y el descuento se aplica del 2.º hijo en adelante. La última fila vale también "
             "para más hermanos (por ejemplo, la fila de 4 se usa con 5 o 6). Si el jugador tiene beca, se aplica "
             "solo el descuento mayor.", "ayuda"))
         agregar, quitar, guardar = boton("Agregar fila"), boton("Quitar fila"), boton("Guardar tabla", "primario")
@@ -543,13 +546,12 @@ class DialogoConcepto(Formulario):
         self.formulario.addRow("", self.descuentos)
         self.formulario.addRow("", self.activo)
         if c.tipo == "mensualidad":
-            self.precio.setEnabled(False)
-            self.precio.setText("Según la categoría")
+            self.formulario.addRow(etiqueta("Es la misma para todos los jugadores. Cambiarla no altera las "
+                                            "mensualidades ya generadas.", "ayuda"))
             self.activo.setEnabled(False)
 
     def guardar(self) -> None:
-        precio = 0 if self.original.tipo == "mensualidad" else self.precio.centavos()
-        c = replace(self.original, nombre=self.nombre.text(), tipo=self.tipo.currentData(), precio=precio,
+        c = replace(self.original, nombre=self.nombre.text(), tipo=self.tipo.currentData(), precio=self.precio.centavos(),
                     aplica_descuentos=self.descuentos.isChecked(), activo=self.activo.isChecked())
         ajustes.guardar_concepto(self.con, self.sesion, c)
 
@@ -559,8 +561,8 @@ class PestanaConceptos(QWidget):
         super().__init__()
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
-        caja.addWidget(etiqueta("Lo que se le puede cobrar a un jugador. La mensualidad toma el precio de su "
-                                "categoría. Agrega aquí torneos, viajes u otros cargos.", "ayuda"))
+        caja.addWidget(etiqueta("Lo que se le puede cobrar a un jugador. La mensualidad es la misma para "
+                                "todos. Agrega aquí torneos, viajes u otros cargos.", "ayuda"))
         nuevo, editar = boton("Nuevo concepto", "primario"), boton("Editar")
         nuevo.clicked.connect(lambda: self._abrir(None))
         editar.clicked.connect(self._editar)
@@ -574,10 +576,9 @@ class PestanaConceptos(QWidget):
         conceptos = ajustes.listar_conceptos(self.con)
         self.tabla.setRowCount(len(conceptos))
         for i, c in enumerate(conceptos):
-            precio = "Según categoría" if c.tipo == "mensualidad" else formato(c.precio)
             self.tabla.setItem(i, 0, celda(c.nombre, dato=c))
             self.tabla.setItem(i, 1, celda(ajustes.TIPOS_CONCEPTO[c.tipo]))
-            self.tabla.setItem(i, 2, celda(precio, derecha=True))
+            self.tabla.setItem(i, 2, celda(formato(c.precio), derecha=True))
             self.tabla.setItem(i, 3, celda("Sí" if c.aplica_descuentos else "No"))
             self.tabla.setItem(i, 4, celda("Activo" if c.activo else "Inactivo"))
         ajustar_columnas(self.tabla)

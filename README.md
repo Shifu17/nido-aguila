@@ -34,13 +34,13 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 | | Módulo | Qué resuelve | Estado |
 |:-:|---|---|:-:|
-| 1 | **Base de datos y ajustes** | Datos del club, logos, categorías y cuotas, día de vencimiento, conceptos de cobro y usuarios | ✅ |
-| 2 | **Tutores y jugadores** | Un tutor con varios hijos, contacto de emergencia, ficha médica, categoría por año, bajas y reingresos | ✅ |
+| 1 | **Base de datos y ajustes** | Datos del club, logos, categorías, mensualidad, día de vencimiento, conceptos de cobro y usuarios | ✅ |
+| 2 | **Tutores y jugadores** | Un tutor con varios hijos, RFC, domicilio, contacto de emergencia, ficha médica, categoría por año, bajas y reingresos | ✅ |
 | 3 | **Mensualidades y cargos** | Generación automática de mensualidades e inscripciones, becas, descuento por hermanos y abonos | ✅ |
 | 4 | **Cobro y recibos** | Un solo cobro para varios hijos y meses, folio consecutivo `0001/26`, recibo con copia y PDF | ✅ |
 | 5 | **Buscador** | Encuentra por nombre (con o sin acentos), número de jugador, teléfono o folio | ✅ |
 | 6 | **Panel de inicio** | Lo cobrado, lo pendiente y lo vencido de un vistazo | ✅ |
-| 7 | **Avisos por WhatsApp** | Recordatorio antes del vencimiento y aviso de adeudo con el mensaje ya escrito | ✅ |
+| 7 | **Avisos por WhatsApp** | Recordatorio antes del vencimiento y aviso de adeudo con el mensaje ya escrito, avisos al grupo general y cumpleaños | ✅ |
 | 8 | **Uniformes y cargos extra** | Pedidos con talla y número, pago en abonos y control de entrega | ✅ |
 | 9 | **Inventario de utilería** | Existencias, préstamos, devoluciones y alerta de faltantes | ✅ |
 | 10 | **Reportes** | Ingresos, morosos, becados, altas y bajas y corte de caja, en Excel y PDF | ✅ |

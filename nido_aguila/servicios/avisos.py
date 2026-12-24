@@ -53,6 +53,20 @@ PLANTILLAS_BASE = {
         "revisarlo. ¡Gracias!"),
 }
 
+# Las felicitaciones de cumpleaños (`comunicados`) usan las mismas plantillas editables, con sus variables. En la
+# del grupo no hay edad, categoría ni tutor: la leen todas las familias y son datos de un menor.
+PLANTILLAS_BASE |= {
+    "cumple_tutor": (
+        "Hola, {tutor}. En {club} queremos felicitar a {nombre} por su cumpleaños.\n\n"
+        "¡Le deseamos un gran día! 🎉"),
+    "cumple_grupo": "🎉 ¡Hoy celebramos el cumpleaños de *{nombre}*!\n\nEn {club} le deseamos un gran día. ¡Felicidades!",
+}
+TIPOS_PLANTILLA = {**TIPOS, "cumple_tutor": "Cumpleaños: al tutor", "cumple_grupo": "Cumpleaños: al grupo"}
+_CUMPLE_GRUPO = {"nombre": "Primer nombre del jugador", "jugador": "Nombre completo del jugador",
+                 "club": "Nombre del club"}
+VARIABLES_DE = {"recordatorio": VARIABLES, "adeudo": VARIABLES, "cumple_grupo": _CUMPLE_GRUPO,
+                "cumple_tutor": {**_CUMPLE_GRUPO, "tutor": "Nombre completo del tutor", "edad": "Años que cumple"}}
+
 _VARIABLE = re.compile(r"\{(\w*)\}")
 
 
@@ -107,16 +121,17 @@ def leer_plantillas(con: sqlite3.Connection) -> dict[str, str]:
     return {tipo: guardadas.get(f"plantilla_{tipo}", base) for tipo, base in PLANTILLAS_BASE.items()}
 
 
-def validar_plantilla(texto: str) -> str:
+def validar_plantilla(texto: str, tipo: str = "recordatorio") -> str:
     """Quita los espacios de las orillas; revisa que solo use variables conocidas y que sus llaves cierren."""
+    variables = VARIABLES_DE[tipo]
     texto = texto.strip()
     if not texto:
         raise ErrorUsuario("Escribe el texto del mensaje.")
     if len(texto) > LARGO_MAXIMO:
         raise ErrorUsuario(f"El mensaje es muy largo ({len(texto)} letras); el máximo es {LARGO_MAXIMO}.")
-    desconocidas = [m.group(0) for m in _VARIABLE.finditer(texto) if m.group(1) not in VARIABLES]
+    desconocidas = [m.group(0) for m in _VARIABLE.finditer(texto) if m.group(1) not in variables]
     if desconocidas:
-        validas = ", ".join("{" + v + "}" for v in VARIABLES)
+        validas = ", ".join("{" + v + "}" for v in variables)
         raise ErrorUsuario(f"No existe la variable {desconocidas[0]}. Las que se pueden usar son: {validas}.")
     if "{" in _VARIABLE.sub("", texto) or "}" in _VARIABLE.sub("", texto):
         raise ErrorUsuario("Hay una llave { o } sin cerrar. Las variables se escriben así: {tutor}.")
@@ -125,12 +140,13 @@ def validar_plantilla(texto: str) -> str:
 
 def guardar_plantilla(con: sqlite3.Connection, por: Sesion | None, tipo: str, texto: str) -> str:
     requiere_admin(por)
-    _validar_tipo(tipo)
-    texto = validar_plantilla(texto)
+    if tipo not in TIPOS_PLANTILLA:
+        raise ErrorUsuario("Tipo de aviso no válido.")
+    texto = validar_plantilla(texto, tipo)
     with transaccion(con):
         con.execute("INSERT INTO ajustes (clave, valor) VALUES (?,?) "
                     "ON CONFLICT (clave) DO UPDATE SET valor=excluded.valor", (f"plantilla_{tipo}", texto))
-        registrar(con, por, "plantilla de aviso", TIPOS[tipo])
+        registrar(con, por, "plantilla de aviso", TIPOS_PLANTILLA[tipo])
     return texto
 
 
@@ -184,6 +200,10 @@ def mensaje(con: sqlite3.Connection, a: Aviso, plantilla: str | None = None) -> 
 
 def ejemplo(con: sqlite3.Connection, tipo: str, plantilla: str) -> str:
     """El mensaje con una familia inventada, para ver cómo queda una plantilla antes de guardarla."""
+    if tipo not in TIPOS:                            # felicitación de cumpleaños
+        todos = {"nombre": "Luis", "jugador": "Luis López", "club": leer_general(con).club_nombre,
+                 "tutor": "Ana López Martínez", "edad": "12"}
+        return rellenar(plantilla, {v: todos[v] for v in VARIABLES_DE[tipo]})
     al = hoy()
     vence = al - timedelta(days=24) if tipo == "adeudo" else al + timedelta(days=3)
     periodo = cg.periodo_de(vence)

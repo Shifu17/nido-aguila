@@ -27,6 +27,8 @@ MAX_NUMERO = 99999
 _CORREO = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # CURP: 4 letras, fecha AAMMDD, sexo (H, M o X), entidad (2 letras), 3 consonantes, homoclave y dígito.
 _CURP = re.compile(r"[A-Z][AEIOUX][A-Z]{2}(\d{2})(\d{2})(\d{2})[HMX][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}([0-9A-Z])\d")
+# RFC: 4 letras (persona física) o 3 (empresa), fecha AAMMDD y homoclave de 3.
+_RFC = re.compile(r"[A-ZÑ&]{3,4}(\d{2})(\d{2})(\d{2})[0-9A-Z]{3}")
 _IGUAL = object()   # valor por omisión de editar_jugador: deja el dato como estaba
 
 
@@ -86,6 +88,8 @@ class Tutor:
     emergencia_telefono: str | None = None
     consentimiento_fecha: str | None = None   # 'AAAA-MM-DD': firmó el aviso de privacidad
     notas: str | None = None
+    rfc: str | None = None
+    domicilio: str | None = None
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,24 @@ def normalizar_curp(texto: str | None, fecha_nac: date | None = None) -> str | N
     return curp
 
 
+def normalizar_rfc(texto: str | None) -> str | None:
+    """Mayúsculas y sin espacios ni guiones; revisa la forma y la fecha. None si viene vacío (es opcional)."""
+    rfc = re.sub(r"\s|-", "", texto or "").upper()
+    if not rfc:
+        return None
+    if len(rfc) not in (12, 13):
+        raise ErrorUsuario(f"El RFC tiene 13 letras y números (12 si es de una empresa); escribiste {len(rfc)}.")
+    m = _RFC.fullmatch(rfc)
+    if m is None:
+        raise ErrorUsuario(f"El RFC {rfc} no tiene la forma correcta. Revísalo con la constancia del SAT.")
+    aa, mm, dd = (int(x) for x in m.groups())
+    try:
+        date(2000 + aa if aa <= hoy().year % 100 else 1900 + aa, mm, dd)
+    except ValueError:
+        raise ErrorUsuario(f"La fecha del RFC {rfc} no existe. Revísalo con la constancia del SAT.") from None
+    return rfc
+
+
 def _curp_libre(con: sqlite3.Connection, curp: str | None, excepto: int | None = None) -> None:
     if curp is None:
         return
@@ -150,7 +172,8 @@ def _grupo_de(con: sqlite3.Connection, grupo_id: int | None, categoria_id: int) 
 
 def _tutor(f: sqlite3.Row) -> Tutor:
     return Tutor(f["id"], f["nombre"], f["telefono"], f["telefono2"], f["correo"], f["emergencia_nombre"],
-                 f["emergencia_parentesco"], f["emergencia_telefono"], f["consentimiento_fecha"], f["notas"])
+                 f["emergencia_parentesco"], f["emergencia_telefono"], f["consentimiento_fecha"], f["notas"],
+                 f["rfc"], f["domicilio"])
 
 
 def obtener_tutor(con: sqlite3.Connection, tutor_id: int) -> Tutor:
@@ -212,7 +235,7 @@ def _validar_tutor(t: Tutor) -> Tutor:
                  correo.lower() if correo else None,
                  _limpio(t.emergencia_nombre), _limpio(t.emergencia_parentesco),
                  normalizar_telefono(t.emergencia_telefono, "El teléfono de emergencia"),
-                 consentimiento, (t.notas or "").strip() or None)
+                 consentimiento, (t.notas or "").strip() or None, normalizar_rfc(t.rfc), _limpio(t.domicilio))
 
 
 def guardar_tutor(con: sqlite3.Connection, por: Sesion | None, t: Tutor) -> int:
@@ -220,12 +243,13 @@ def guardar_tutor(con: sqlite3.Connection, por: Sesion | None, t: Tutor) -> int:
     por = _requiere_sesion(por)
     t = _validar_tutor(t)
     valores = (t.nombre, t.telefono, t.telefono2, t.correo, t.emergencia_nombre, t.emergencia_parentesco,
-               t.emergencia_telefono, t.consentimiento_fecha, t.notas)
+               t.emergencia_telefono, t.consentimiento_fecha, t.notas, t.rfc, t.domicilio)
     with transaccion(con):
         if t.id is None:
             nuevo = con.execute(
                 "INSERT INTO tutores (nombre, telefono, telefono2, correo, emergencia_nombre, emergencia_parentesco,"
-                " emergencia_telefono, consentimiento_fecha, notas, creado) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                " emergencia_telefono, consentimiento_fecha, notas, rfc, domicilio, creado)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (*valores, ahora())).lastrowid
             assert nuevo is not None
             registrar(con, por, "alta de tutor", t.nombre)
@@ -234,7 +258,7 @@ def guardar_tutor(con: sqlite3.Connection, por: Sesion | None, t: Tutor) -> int:
             return nuevo
         antes = obtener_tutor(con, t.id)
         con.execute("UPDATE tutores SET nombre=?, telefono=?, telefono2=?, correo=?, emergencia_nombre=?,"
-                    " emergencia_parentesco=?, emergencia_telefono=?, consentimiento_fecha=?, notas=? WHERE id=?",
+                    " emergencia_parentesco=?, emergencia_telefono=?, consentimiento_fecha=?, notas=?, rfc=?, domicilio=? WHERE id=?",
                     (*valores, t.id))
         if antes.consentimiento_fecha != t.consentimiento_fecha:
             if t.consentimiento_fecha:

@@ -45,17 +45,19 @@ def html_aviso(club: General, tutor: Tutor, hijos: list[Jugador], logos: Sequenc
 nos proporciona y de su protección, conforme a la Ley Federal de Protección de Datos Personales en Posesión
 de los Particulares.</p>
 
-<p><b>Datos que recabamos.</b> Del padre, madre o tutor: nombre, teléfonos, correo electrónico y un contacto
-de emergencia. Del jugador: nombre, fecha de nacimiento y categoría. <b>Datos sensibles:</b> información de
+<p><b>Datos que recabamos.</b> Del padre, madre o tutor: nombre, RFC, domicilio, teléfonos, correo electrónico y
+un contacto de emergencia. Del jugador: nombre, fecha de nacimiento, CURP, categoría y los documentos de inscripción. <b>Datos sensibles:</b> información de
 salud del jugador (tipo de sangre, alergias, padecimientos, medicamentos, servicio médico y certificado
 médico).</p>
 
 <p><b>Para qué los usamos.</b> (1) Inscribir al jugador y asignarle su categoría; (2) llevar el control de
 mensualidades, cargos y recibos; (3) enviarle recordatorios de pago y avisos del club por teléfono o
 WhatsApp; (4) atender al jugador y avisarle a usted en caso de una emergencia durante entrenamientos,
-partidos o viajes. No usamos sus datos para otros fines.</p>
+partidos o viajes; (5) felicitar al jugador en su cumpleaños, con un mensaje a usted o con su nombre en el grupo
+de WhatsApp del club. No usamos sus datos para otros fines.</p>
 
-<p><b>Con quién los compartimos.</b> No vendemos ni compartimos sus datos. Solo se darían a servicios médicos
+<p><b>Con quién los compartimos.</b> No vendemos ni compartimos sus datos. En el grupo de WhatsApp del club solo se
+mencionaría el nombre del jugador en su cumpleaños; si no lo desea, avísenos. Fuera de eso, solo se darían a servicios médicos
 en una emergencia o a una autoridad que los pida conforme a la ley.</p>
 
 <p><b>Cómo los protegemos.</b> Se guardan en la computadora del club, en un programa con usuario y

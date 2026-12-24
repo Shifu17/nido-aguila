@@ -33,6 +33,8 @@ pyright                                  # tipos (lee [tool.pyright] de pyprojec
 - Versiones: `__version__` en `nido_aguila/__init__.py`. El actualizador solo ofrece Releases con `NidoAguila-Setup-<v>.exe` y su `.sha256`; súbela antes de publicar. Se actualiza solo: al abrir, `ui.respaldos.buscar_al_abrir` descarga antes del login (`DialogoBuscando`, hilo de `BuscadorActualizaciones`) y `main.instalar_pendiente` instala y reabre (una vez por instalador: marca `.intento`); con «Entrar sin esperar» o si la búsqueda tarda, instala al cerrar (`/ABRIR=no`, no reabre). En pruebas parchea `actualizador.carpeta_descargas` e `actualizador.instalar`. Al probar el instalador usa `NIDO_CARPETA` y `NIDO_SIN_ACTUALIZAR=1` (el instalador abre el programa al terminar).
 - Antes de migrar una base existente, `abrir()` deja un respaldo `antes-de-actualizar`. La copia de la base es `conexion.copiar_base` (API de respaldo + integrity_check), no copiar el archivo.
 - En pruebas de respaldos parchea `respaldo.unidades_extraibles` (USB falsa) y `respaldo._ahora`.
+- Mensualidad única: es el precio del concepto `mensualidad` (migración 8); `categorias.cuota` ya no se usa. En 0, `proponer` da lista vacía y `generar` lo avisa (`cargos.falta_mensualidad`).
+- `servicios/comunicados.py`: avisos al grupo general (se copia el texto y se abre `ajustes.General.grupo_whatsapp`) y cumpleaños, en la tabla `comunicados`. Sus plantillas están en `avisos` (`TIPOS_PLANTILLA`, `VARIABLES_DE`). Al grupo nunca van edad, categoría, tutor ni adeudos, y felicitar ahí exige aviso de privacidad firmado.
 - WhatsApp no se manda solo: el programa abre `wa.me` con el texto (`documentos.abrir_enlace`) y anota el aviso. En pruebas parchea `ui.avisos.abrir_enlace` para no abrir el navegador.
 - `tests/`: pytest. `conftest.py` aísla los datos con `NIDO_CARPETA` y da las fixtures `con` y `datos`.
 
@@ -44,7 +46,7 @@ pyright                                  # tipos (lee [tool.pyright] de pyprojec
 - **Esquema**: nunca edites una migración ya publicada; agrega una nueva al final de `MIGRACIONES`. Una base de una versión más nueva no se abre.
 - **Datos del club** en `%LOCALAPPDATA%\NidoAguila\club.db`. No borres ni escribas ahí durante el desarrollo: usa `NIDO_CARPETA`.
 - **Ficha médica**: dato sensible de menores (LFPDPPP). Solo la ven administradores y cada consulta va a `bitacora`.
-- Las reglas de descuento (hermanos: del 2.º hijo en adelante, paga completo el de cuota más alta; beca + hermanos: se aplica solo el mayor) se guardan en el cargo al generarlo.
+- Las reglas de descuento (hermanos: del 2.º hijo en adelante, paga completo el mayor de edad; beca + hermanos: se aplica solo el mayor) se guardan en el cargo al generarlo.
 - Textos de la interfaz y mensajes de error en español, pensados para el personal del club.
 - Saldo de un cargo = importe − descuento − `pagado_previo` (saldos iniciales, sin folio) − aplicaciones de pagos no cancelados. Usa `cargos.Cargo.saldo`, no lo recalcules en otra parte.
 - Toda regla de dinero nueva lleva su prueba en `tests/`. Las pruebas de interfaz parchean los avisos modales (ver `tests/test_ui.py`). `conftest.py` destruye las ventanas después de cada prueba: sin eso Qt aborta al cerrar Python.

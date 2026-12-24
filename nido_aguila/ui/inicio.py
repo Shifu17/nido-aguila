@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QHeaderView, QProgressBar, QScrollArea,
                                QTableWidget, QVBoxLayout, QWidget)
 
 from nido_aguila.servicios import cargos as cg
-from nido_aguila.servicios import avisos, ficha_medica, inventario, respaldo, resumen
+from nido_aguila.servicios import avisos, comunicados, ficha_medica, inventario, respaldo, resumen
 from nido_aguila.servicios.ajustes import leer_general
 from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.jugadores import buscar_jugadores, telefono_texto
@@ -134,11 +135,22 @@ class PaginaInicio(QWidget):
         fila = QHBoxLayout(self.aviso)
         fila.setContentsMargins(16, 10, 12, 10)
         self.aviso_texto = etiqueta("")
-        generar = boton("Generar mensualidades", "primario")
-        generar.clicked.connect(lambda: self.nav.ir("cargos"))
+        self.generar = boton("Generar mensualidades", "primario")
+        self.generar.clicked.connect(lambda: self.nav.ir("cargos"))
         fila.addWidget(self.aviso_texto, 1)
-        fila.addWidget(generar)
+        fila.addWidget(self.generar)
         caja.addWidget(self.aviso)
+        # Aviso: cumpleaños de hoy y de los próximos días
+        self.aviso_cumple = QFrame()
+        self.aviso_cumple.setObjectName("avisoInicio")
+        fila = QHBoxLayout(self.aviso_cumple)
+        fila.setContentsMargins(16, 10, 12, 10)
+        self.aviso_cumple_texto = etiqueta("")
+        felicitar = boton("Ver cumpleaños")
+        felicitar.clicked.connect(lambda: self.nav.ver_cumpleanos())
+        fila.addWidget(self.aviso_cumple_texto, 1)
+        fila.addWidget(felicitar)
+        caja.addWidget(self.aviso_cumple)
         # Aviso: jugadores dados de baja que todavía deben
         self.aviso_bajas = QFrame()
         self.aviso_bajas.setObjectName("avisoInicio")
@@ -245,13 +257,16 @@ class PaginaInicio(QWidget):
         mes = MESES[al.month - 1]
         self.fecha.setText(f"{DIAS[al.weekday()].capitalize()} {al.day} de {mes} de {al.year}")
         t = resumen.tarjetas(self.con, al)
-        self.aviso.setVisible(t.faltan_generar > 0)
-        self.aviso_texto.setText(
+        sin_precio = cg.falta_mensualidad(self.con)
+        self.aviso.setVisible(t.faltan_generar > 0 or sin_precio)
+        self.generar.setVisible(not sin_precio)
+        self.aviso_texto.setText(cg.SIN_MENSUALIDAD + " Hasta entonces no se pueden generar." if sin_precio else
             f"Faltan {t.faltan_generar} mensualidad{'es' if t.faltan_generar != 1 else ''} de {mes} por generar: "
             "hasta generarlas no aparecen en los adeudos ni se pueden cobrar.")
         texto_respaldo = respaldo.aviso_usb(self.con, al) if self.sesion.es_admin else ""
         self.aviso_respaldo.setVisible(bool(texto_respaldo))
         self.aviso_respaldo_texto.setText(texto_respaldo)
+        self._cumpleanos(al)
         bajas = resumen.bajas_con_adeudo(self.con)
         self.aviso_bajas.setVisible(bool(bajas))
         self.aviso_bajas_texto.setText(
@@ -298,6 +313,19 @@ class PaginaInicio(QWidget):
         self.titulo_proximos.setText(f"Vencen en los próximos {dias} días" if dias != 1 else "Vencen hoy o mañana")
         if self.certificados is not None:
             self._certificados(self.certificados)
+
+    def _cumpleanos(self, al: date) -> None:
+        lista = comunicados.cumpleanos(self.con, al, pasados=0)
+        de_hoy = [c.jugador for c in lista if c.fecha == al]
+        proximos = [f"{c.jugador} ({c.fecha:%d/%m})" for c in lista if c.fecha > al]
+        partes = []
+        if de_hoy:
+            partes.append(f"Hoy cumple{'n' if len(de_hoy) > 1 else ''} años: " + ", ".join(de_hoy) + ".")
+        if proximos:
+            partes.append("Próximos cumpleaños: " + ", ".join(proximos[:4])
+                          + (f" y {len(proximos) - 4} más" if len(proximos) > 4 else "") + ".")
+        self.aviso_cumple.setVisible(bool(partes))
+        self.aviso_cumple_texto.setText(" ".join(partes))
 
     def _familias(self, t: QTableWidget, lista: list[resumen.AdeudoFamilia], color: str) -> None:
         t.setRowCount(len(lista))

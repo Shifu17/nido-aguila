@@ -65,6 +65,9 @@ class NavFalso:
     def ver_bajas(self) -> None:
         self.llamadas.append(("bajas", None))
 
+    def ver_cumpleanos(self) -> None:
+        self.llamadas.append(("cumpleanos", None))
+
 
 def test_inicio_avisa_que_faltan_mensualidades(con, admin, familia):
     nav = NavFalso()

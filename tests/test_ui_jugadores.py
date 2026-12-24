@@ -104,7 +104,7 @@ def test_inscribir_muestra_la_categoria_que_toca(con, cajero, familia, mensajes)
     assert d.numero.value() == 3
     assert d.tutor.tutor_id() == familia["tutor"]
     d.nacimiento.setText("04/03/2016")
-    assert "categoría 2016" in d.que_toca.text() and "$600.00" in d.que_toca.text()
+    assert "categoría 2016" in d.que_toca.text()
     d.nacimiento.setText("01/01/2021")
     assert "No hay categoría para nacidos en 2021" in d.que_toca.text()
 
@@ -209,11 +209,12 @@ def test_admin_ve_alerta_de_certificado(con, admin, familia, mensajes):
 def test_ficha_medica_desde_la_pantalla(con, admin, familia, mensajes):
     fila = svc.buscar_jugadores(con, "Luis")[0]
     d = ui.DialogoFicha(None, con, admin, fila)
-    d.sangre.setCurrentIndex(d.sangre.findData("O+"))
-    d.alergias.setText("Penicilina")
-    d.cert_fecha.setText("15/08/2026")
-    d._sugerir_vencimiento()
-    assert d.cert_vence.text() == "15/08/2027"
+    c = d.campos
+    c.sangre.setCurrentIndex(c.sangre.findData("O+"))
+    c.alergias.setText("Penicilina")
+    c.cert_fecha.setText("15/08/2026")
+    c._sugerir_vencimiento()
+    assert c.cert_vence.text() == "15/08/2027"
     d._intentar()
     assert d.result() == 1
     f = ficha_medica.leer_ficha(con, admin, familia["luis"])
@@ -224,7 +225,7 @@ def test_ficha_sin_consentimiento_queda_bloqueada(con, admin, cajero, mensajes):
     t = svc.guardar_tutor(con, cajero, svc.Tutor(None, "Pedro", "8440000000"))
     svc.inscribir_jugador(con, cajero, t, "Hijo", date(2015, 1, 1))
     d = ui.DialogoFicha(None, con, admin, svc.buscar_jugadores(con, "Hijo")[0])
-    assert not d.boton_guardar.isEnabled() and not d.alergias.isEnabled()
+    assert not d.boton_guardar.isEnabled() and not d.campos.alergias.isEnabled()
 
 
 # --- Tutores -------------------------------------------------------------------------

@@ -153,7 +153,7 @@ def test_sin_categoria_para_el_anio(con, cajero, tutor):
 
 def test_categoria_desactivada_no_se_elige(con, admin, cajero, tutor):
     c = next(c for c in ajustes.listar_categorias(con) if c.nombre == "2015")
-    ajustes.guardar_categoria(con, admin, ajustes.Categoria(c.id, c.nombre, c.anio_desde, c.anio_hasta, c.cuota,
+    ajustes.guardar_categoria(con, admin, ajustes.Categoria(c.id, c.nombre, c.anio_desde, c.anio_hasta,
                                                             c.orden, activa=False))
     with pytest.raises(ErrorUsuario, match="nacidos en 2015"):
         j.inscribir_jugador(con, cajero, tutor, "Luis", date(2015, 3, 4))
@@ -211,7 +211,7 @@ def test_editar_recalcula_categoria_y_registra(con, cajero, tutor):
 def test_editar_conserva_categoria_desactivada(con, admin, cajero, tutor):
     a = j.inscribir_jugador(con, cajero, tutor, "Luis", date(2015, 3, 4))
     c = next(c for c in ajustes.listar_categorias(con) if c.nombre == "2015")
-    ajustes.guardar_categoria(con, admin, ajustes.Categoria(c.id, c.nombre, c.anio_desde, c.anio_hasta, c.cuota,
+    ajustes.guardar_categoria(con, admin, ajustes.Categoria(c.id, c.nombre, c.anio_desde, c.anio_hasta,
                                                             c.orden, activa=False))
     j.editar_jugador(con, cajero, a, tutor, "Luis L.", date(2015, 3, 4), c.id, 1)
     assert j.obtener_jugador(con, a).categoria_id == c.id
@@ -276,8 +276,8 @@ def test_reingreso_recalcula_la_categoria(con, admin, cajero, tutor):
     j.dar_de_baja(con, cajero, a, "Lesión")
     vieja = next(c for c in ajustes.listar_categorias(con) if c.nombre == "2015")
     ajustes.guardar_categoria(con, admin, ajustes.Categoria(vieja.id, vieja.nombre, vieja.anio_desde,
-                                                            vieja.anio_hasta, vieja.cuota, vieja.orden, activa=False))
-    nueva = ajustes.guardar_categoria(con, admin, ajustes.Categoria(None, "Sub-12 (2015)", 2015, 2015, 65000))
+                                                            vieja.anio_hasta, vieja.orden, activa=False))
+    nueva = ajustes.guardar_categoria(con, admin, ajustes.Categoria(None, "Sub-12 (2015)", 2015, 2015))
     j.reingresar(con, cajero, a)
     assert j.obtener_jugador(con, a).categoria_id == nueva
 

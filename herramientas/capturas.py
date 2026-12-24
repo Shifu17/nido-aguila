@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 from nido_aguila.datos.conexion import abrir  # noqa: E402
 from nido_aguila.servicios import ajustes, ficha_medica, usuarios  # noqa: E402
 from nido_aguila.servicios import cargos as cg  # noqa: E402
-from nido_aguila.servicios import actualizador, avisos, carga, cobros, documentos, respaldo, uniformes  # noqa: E402
+from nido_aguila.servicios import actualizador, avisos, carga, cobros, comunicados, documentos, respaldo, uniformes  # noqa: E402
 from nido_aguila.servicios import inventario as inv  # noqa: E402
 from nido_aguila.servicios import jugadores as jug  # noqa: E402
 from nido_aguila.servicios.privacidad import html_aviso  # noqa: E402
@@ -93,6 +93,8 @@ def main() -> None:
     d = ui_jug.DialogoJugador(v, con, admin, tutor_id=ana.id)
     d.nombre.setText("Mateo López")
     d.nacimiento.setText("10/10/2015")
+    assert d.ficha is not None
+    d.ficha.alergias.setText("Penicilina")
     guardar(d, salida, "12_inscribir_jugador")
     guardar(ui_jug.DialogoTutor(v, con, admin, ana), salida, "13_tutor")
     luis = jug.buscar_jugadores(con, "Luis")[0]
@@ -228,11 +230,14 @@ def main() -> None:
     libro = load_workbook(plantilla)
     claves = [c.clave for c in carga.COLUMNAS]
     for i, datos in enumerate((
-            {"nombre": "Bruno Salas Ortega", "nacimiento": date(2014, 5, 9), "tutor": "Carla Ortega Ruiz", "telefono": "8441112233"},
+            {"nombre": "Bruno Salas Ortega", "nacimiento": date(2014, 5, 9), "tutor": "Carla Ortega Ruiz", "telefono": "8441112233",
+             "rfc": "OERC850101AB1", "domicilio": "Calle 5, Saltillo", "firma": date(2026, 12, 1), "sangre": "O+",
+             "alergias": "Ninguna"},
             {"nombre": "Renata Salas Ortega", "nacimiento": date(2012, 2, 1), "categoria": "Femenil",
              "tutor": "Carla Ortega Ruiz", "telefono": "8441112233"},
             {"nombre": "Luis López Ramírez", "nacimiento": date(2015, 3, 4), "tutor": "Ana López Ramírez", "telefono": "8441234567"},
             {"nombre": "Tomás Gil", "nacimiento": date(2015, 7, 8), "grupo": "A", "tutor": "Iván Gil", "telefono": "8441234567"},
+            {"nombre": "Iker Solís", "nacimiento": date(2016, 7, 8), "tutor": "Nora Solís", "telefono": "8449998877", "alergias": "Polen"},
             {"nombre": "Hugo Mena", "nacimiento": "31/02/2016", "tutor": "Sara Mena", "telefono": "844555"}), start=3):
         for clave, valor in datos.items():
             libro["Jugadores"].cell(i, claves.index(clave) + 1).value = valor  # type: ignore[assignment]
@@ -248,6 +253,21 @@ def main() -> None:
     enviar.dias.setValue(7)
     enviar.tabla.selectRow(0)
     guardar(v, salida, "30_avisos_recordatorio")
+    ajustes.guardar_general(con, admin, "Club Nido Águila", 5, 3, grupo_whatsapp="https://chat.whatsapp.com/EjemploGrupo1")
+    comunicados.registrar_general(con, admin, "El sábado no hay entrenamiento por lluvia. Nos vemos el lunes.")
+    con.execute("UPDATE jugadores SET fecha_nac = '2015-' || strftime('%m-%d', 'now', 'localtime') WHERE id = ?", (luis_id,))
+    con.execute("UPDATE jugadores SET fecha_nac = '2013-' || strftime('%m-%d', 'now', 'localtime', '+3 days')"
+                " WHERE nombre LIKE 'Emiliano%'")
+    v.avisos.pestanas.setCurrentWidget(v.avisos.general)
+    v.avisos.general.texto.setPlainText("Este viernes hay junta de padres a las 6 pm en la cancha 1.")
+    guardar(v, salida, "33_avisos_grupo")
+    v.ver_cumpleanos()
+    guardar(v, salida, "33_cumpleanos_tutor")
+    v.avisos.cumpleanos.destinos["grupo"].click()
+    guardar(v, salida, "33_cumpleanos_grupo")
+    v.ir("inicio")
+    guardar(v, salida, "33_inicio_cumpleanos")
+    v.ir("avisos")
     v.avisos.mostrar("adeudo")
     enviar.tabla.selectRow(0)
     enviar.editor._abrir()

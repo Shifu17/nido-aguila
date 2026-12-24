@@ -1,4 +1,4 @@
-"""Avisos por WhatsApp: a quién le toca, el mensaje listo para revisar, lo ya enviado y las plantillas."""
+"""Avisos por WhatsApp: cobranza por familia, grupo general, cumpleaños, lo ya enviado y las plantillas."""
 from __future__ import annotations
 
 import sqlite3
@@ -9,7 +9,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QHBoxLayout, QListWidget, QListWidgetItem,
                                QPlainTextEdit, QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
-from nido_aguila.servicios import avisos
+from nido_aguila.servicios import avisos, comunicados
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios.ajustes import leer_general
 from nido_aguila.servicios.dinero import formato
@@ -301,6 +301,214 @@ class PestanaEnviar(QWidget):
         super().showEvent(evento)
 
 
+# --- Grupo general y cumpleaños --------------------------------------------------------------------
+
+def _copiar_y_abrir_grupo(padre: QWidget, con: sqlite3.Connection, texto: str) -> bool:
+    """WhatsApp no deja escribir en un grupo desde un enlace: se copia el mensaje y la persona lo pega."""
+    enlace = comunicados.enlace_grupo(con)          # ErrorUsuario si no se ha puesto
+    _copiar(texto)
+    if not abrir_enlace(enlace):
+        error(padre, "No se pudo abrir WhatsApp. El mensaje ya está copiado: abre el grupo y pégalo (Ctrl+V).")
+        return False
+    return True
+
+
+class PestanaGrupo(QWidget):
+    """Un solo mensaje para todas las familias, en el grupo general del club."""
+
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+        super().__init__()
+        self.con, self.sesion = con, sesion
+        caja = caja_pestana(self)
+        self.falta = etiqueta(comunicados.SIN_GRUPO, "advertencia")
+        caja.addWidget(self.falta)
+        cuerpo = QHBoxLayout()
+        cuerpo.setSpacing(16)
+        izquierda = QVBoxLayout()
+        izquierda.setSpacing(8)
+        izquierda.addWidget(etiqueta("Mensaje para todas las familias", "titulo2"))
+        self.texto = QPlainTextEdit()
+        self.texto.setObjectName("mensajeWhatsApp")
+        self.texto.setPlaceholderText("Escribe aquí el aviso: cambio de horario, partido, junta, suspensión…")
+        izquierda.addWidget(self.texto, 1)
+        izquierda.addWidget(etiqueta("Se copia el mensaje y se abre el grupo: ahí pégalo (Ctrl+V) y envíalo. Lo leen "
+                                     "todos: no escribas adeudos ni datos de una familia.", "ayuda"))
+        self.abrir, self.copiar = boton("Copiar y abrir el grupo", "primario"), boton("Solo copiar")
+        self.abrir.clicked.connect(self._abrir)
+        self.copiar.clicked.connect(self._solo_copiar)
+        izquierda.addLayout(barra(self.abrir, self.copiar))
+        cuerpo.addLayout(izquierda, 1)
+        derecha = QVBoxLayout()
+        derecha.setSpacing(8)
+        derecha.addWidget(etiqueta("Enviados al grupo", "titulo2"))
+        self.tabla = tabla(["Fecha", "Mensaje", "Envió"])
+        derecha.addWidget(self.tabla, 1)
+        self.usar = boton("Usar otra vez")
+        self.usar.setToolTip("Copia el mensaje elegido al cuadro de la izquierda para cambiarlo y enviarlo")
+        self.usar.clicked.connect(self._usar)
+        derecha.addLayout(barra(self.usar))
+        cuerpo.addLayout(derecha, 1)
+        caja.addLayout(cuerpo, 1)
+        self.cargar()
+
+    def cargar(self) -> None:
+        self.falta.setVisible(not leer_general(self.con).grupo_whatsapp)
+        lista = comunicados.al_grupo(self.con)
+        self.tabla.setRowCount(len(lista))
+        for i, m in enumerate(lista):
+            self.tabla.setItem(i, 0, celda(f"{fecha_corta(m.fecha)} {m.fecha[11:16]}", dato=m))
+            self.tabla.setItem(i, 1, celda(" ".join(m.mensaje.split()), ayuda=m.mensaje))
+            self.tabla.setItem(i, 2, celda(m.usuario))
+        ajustar_columnas(self.tabla, extra=20, maximos={1: 230})
+
+    def _abrir(self) -> None:
+        try:
+            texto = comunicados.validar_mensaje(self.texto.toPlainText())
+            if not _copiar_y_abrir_grupo(self, self.con, texto):
+                return
+            comunicados.registrar_general(self.con, self.sesion, texto)
+        except ErrorUsuario as e:
+            error(self, str(e))
+            return
+        self.cargar()
+
+    def _solo_copiar(self) -> None:
+        try:
+            _copiar(comunicados.validar_mensaje(self.texto.toPlainText()))
+        except ErrorUsuario as e:
+            error(self, str(e))
+            return
+        aviso(self, "Mensaje copiado. Pégalo en el grupo de WhatsApp.")
+
+    def _usar(self) -> None:
+        m = dato_seleccionado(self.tabla)
+        if not isinstance(m, comunicados.Comunicado):
+            aviso(self, "Primero elige un mensaje de la lista.")
+            return
+        if self.texto.toPlainText().strip() and not confirmar(self, "¿Reemplazar lo que ya escribiste?"):
+            return
+        self.texto.setPlainText(m.mensaje)
+        self.texto.setFocus()
+
+
+class PestanaCumpleanos(QWidget):
+    """Quién cumple años estos días, con su felicitación para el tutor o para el grupo."""
+
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
+        super().__init__()
+        self.con, self.sesion = con, sesion
+        self.elegido: comunicados.Cumple | None = None
+        caja = caja_pestana(self)
+        fila = QHBoxLayout()
+        self.dias = QComboBox()
+        for texto, dias in (("Próximos 7 días", 7), ("Próximos 30 días", 30)):
+            self.dias.addItem(texto, dias)
+        self.dias.currentIndexChanged.connect(self.cargar)
+        self.resumen = etiqueta("", "contador")
+        fila.addWidget(self.dias)
+        fila.addWidget(self.resumen, 1)
+        caja.addLayout(fila)
+        cuerpo = QHBoxLayout()
+        cuerpo.setSpacing(16)
+        self.tabla = tabla(["Cumple", "Jugador", "Años", "Tutor", "Felicitado"])
+        self.tabla.currentCellChanged.connect(lambda *_: self._elegir())
+        cuerpo.addWidget(self.tabla, 3)
+        derecha = QVBoxLayout()
+        derecha.setSpacing(8)
+        self.titulo = etiqueta("Felicitación", "titulo2")
+        derecha.addWidget(self.titulo)
+        fila = QHBoxLayout()
+        self.grupo_destino = QButtonGroup(self)
+        self.destinos = {"tutor": boton("Al tutor", "opcion"), "grupo": boton("Al grupo general", "opcion")}
+        for b in self.destinos.values():
+            b.setCheckable(True)
+            self.grupo_destino.addButton(b)
+            fila.addWidget(b)
+        fila.addStretch()
+        self.destinos["tutor"].setChecked(True)
+        self.grupo_destino.buttonClicked.connect(lambda _b: self._elegir())
+        derecha.addLayout(fila)
+        self.texto = QPlainTextEdit()
+        self.texto.setObjectName("mensajeWhatsApp")
+        self.texto.setPlaceholderText("Elige a un jugador de la lista para ver su felicitación.")
+        derecha.addWidget(self.texto, 1)
+        self.nota = etiqueta("", "ayuda")
+        derecha.addWidget(self.nota)
+        self.abrir = boton("Abrir WhatsApp", "primario")
+        self.abrir.clicked.connect(self._abrir)
+        derecha.addLayout(barra(self.abrir))
+        cuerpo.addLayout(derecha, 2)
+        caja.addLayout(cuerpo, 1)
+        self.cargar()
+
+    def destino(self) -> str:
+        return "grupo" if self.destinos["grupo"].isChecked() else "tutor"
+
+    def cargar(self, *_args) -> None:
+        al = hoy()
+        antes = self.elegido.jugador_id if self.elegido else None
+        lista = comunicados.cumpleanos(self.con, al, self.dias.currentData())
+        cuando = {al: "Hoy", al + timedelta(days=1): "Mañana", al - timedelta(days=1): "Ayer"}
+        self.tabla.blockSignals(True)
+        self.tabla.setRowCount(len(lista))
+        for i, c in enumerate(lista):
+            es_hoy = NARANJA if c.fecha == al else ""
+            self.tabla.setItem(i, 0, celda(cuando.get(c.fecha) or fecha_corta(c.fecha), dato=c, color=es_hoy))
+            self.tabla.setItem(i, 1, celda(c.jugador, color=es_hoy, ayuda=f"Categoría {c.categoria}"))
+            self.tabla.setItem(i, 2, celda(str(c.edad)))
+            self.tabla.setItem(i, 3, celda(c.tutor, ayuda=telefono_texto(c.telefono)))
+            self.tabla.setItem(i, 4, celda(_cuando(c.felicitado, al) or "—", color=VERDE if c.felicitado else SUAVE))
+        ajustar_columnas(self.tabla, extra=20, maximos={1: 190, 3: 170})
+        fila = next((i for i, c in enumerate(lista) if c.jugador_id == antes), -1)
+        if fila < 0:                                   # el primero de hoy que falta por felicitar
+            fila = next((i for i, c in enumerate(lista) if c.fecha == al and not c.felicitado), -1)
+        self.tabla.setCurrentCell(fila, 0 if fila >= 0 else -1)
+        self.tabla.blockSignals(False)
+        n_hoy = sum(1 for c in lista if c.fecha == al)
+        self.resumen.setText("Nadie cumple años en esos días." if not lista else
+                             f"{n_hoy} hoy · {sum(1 for c in lista if c.fecha > al)} por venir")
+        self._elegir()
+
+    def _elegir(self) -> None:
+        c = dato_seleccionado(self.tabla)
+        self.elegido = c if isinstance(c, comunicados.Cumple) else None
+        c, destino = self.elegido, self.destino()
+        self.texto.setReadOnly(c is None)
+        self.abrir.setText("Abrir WhatsApp" if destino == "tutor" else "Copiar y abrir el grupo")
+        problema = ""
+        if c is not None:
+            try:
+                comunicados.validar_felicitacion(c, destino)
+            except ErrorUsuario as e:
+                problema = str(e)
+        self.abrir.setEnabled(c is not None and not problema)
+        self.titulo.setText(f"Felicitación para {c.jugador}" if c else "Felicitación")
+        self.texto.setPlainText(comunicados.felicitacion(self.con, c, destino) if c and not problema else "")
+        self.nota.setText(problema or (
+            "WhatsApp se abre con el mensaje escrito para el tutor: revísalo y envíalo." if destino == "tutor" else
+            "Se copia el mensaje y se abre el grupo: pégalo (Ctrl+V) y envíalo. Lo leen todas las familias: por eso no "
+            "lleva la edad."))
+
+    def _abrir(self) -> None:
+        c, destino = self.elegido, self.destino()
+        if c is None:
+            return
+        try:
+            texto = comunicados.validar_mensaje(self.texto.toPlainText())
+            comunicados.validar_felicitacion(c, destino)
+            if destino == "grupo":
+                if not _copiar_y_abrir_grupo(self, self.con, texto):
+                    return
+            elif not abrir_enlace(avisos.enlace(c.telefono, texto)):
+                error(self, "No se pudo abrir WhatsApp.")
+                return
+            comunicados.registrar_felicitacion(self.con, self.sesion, c, destino, texto)
+        except ErrorUsuario as e:
+            error(self, str(e))
+            return
+        self.cargar()
+
+
 # --- Enviados -----------------------------------------------------------------------------------
 
 class PestanaEnviados(QWidget):
@@ -371,7 +579,7 @@ class PestanaPlantillas(QWidget):
         caja = caja_pestana(self)
         fila = QHBoxLayout()
         self.tipo = QComboBox()
-        for clave, texto in avisos.TIPOS.items():
+        for clave, texto in avisos.TIPOS_PLANTILLA.items():
             self.tipo.addItem(texto, clave)
         self.tipo.currentIndexChanged.connect(self._cambiar_tipo)
         fila.addWidget(etiqueta("Plantilla"))
@@ -390,16 +598,12 @@ class PestanaPlantillas(QWidget):
         izquierda.addWidget(etiqueta("Variables (doble clic para agregarla donde está el cursor). "
                                      "*texto* sale en negritas en WhatsApp.", "ayuda"))
         self.variables = QListWidget()
-        for nombre, que in avisos.VARIABLES.items():
-            item = QListWidgetItem(f"{{{nombre}}}  —  {que}")
-            item.setSizeHint(QSize(0, 26))
-            self.variables.addItem(item)
         self.variables.setFixedHeight(26 * len(avisos.VARIABLES) + 16)
         self.variables.itemDoubleClicked.connect(lambda item: self._insertar(item.text().split()[0]))
         izquierda.addWidget(self.variables)
         cuerpo.addLayout(izquierda, 1)
         derecha = QVBoxLayout()
-        derecha.addWidget(etiqueta("Así se verá (familia de ejemplo)", "titulo2"))
+        derecha.addWidget(etiqueta("Así se verá (datos de ejemplo)", "titulo2"))
         self.vista = QPlainTextEdit()
         self.vista.setObjectName("mensajeWhatsApp")
         self.vista.setReadOnly(True)
@@ -424,6 +628,11 @@ class PestanaPlantillas(QWidget):
         self._poner()
 
     def _poner(self) -> None:
+        self.variables.clear()
+        for nombre, que in avisos.VARIABLES_DE[self.tipo_actual].items():
+            item = QListWidgetItem(f"{{{nombre}}}  —  {que}")
+            item.setSizeHint(QSize(0, 26))
+            self.variables.addItem(item)
         self.texto.setPlainText(self.guardadas[self.tipo_actual])
         self._vista()
 
@@ -469,13 +678,17 @@ class PaginaAvisos(QWidget):
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
         encabezado(caja, "Avisos por WhatsApp",
-                   "Elige a la familia, revisa su mensaje y envíalo. Ya va escrito.", "avisos")
+                   "Cobranza por familia, avisos al grupo general y felicitaciones de cumpleaños.", "avisos")
         self.pestanas = QTabWidget()
         self.enviar = PestanaEnviar(con, sesion, nav)
+        self.general = PestanaGrupo(con, sesion)
+        self.cumpleanos = PestanaCumpleanos(con, sesion)
         self.enviados = PestanaEnviados(con, sesion)
         self.plantillas = PestanaPlantillas(con, sesion)
-        self.pestanas.addTab(self.enviar, "Por enviar")
-        self.pestanas.addTab(self.enviados, "Enviados")
+        self.pestanas.addTab(self.enviar, "Cobranza")
+        self.pestanas.addTab(self.general, "Grupo general")
+        self.pestanas.addTab(self.cumpleanos, "Cumpleaños")
+        self.pestanas.addTab(self.enviados, "Cobranza enviada")
         self.pestanas.addTab(self.plantillas, "Plantillas")
         self.pestanas.currentChanged.connect(self._cambio_pestana)
         caja.addWidget(self.pestanas, 1)
@@ -486,6 +699,10 @@ class PaginaAvisos(QWidget):
             self.enviados.cargar()
         elif w is self.enviar:
             self.enviar.cargar()
+        elif w is self.general:
+            self.general.cargar()
+        elif w is self.cumpleanos:
+            self.cumpleanos.cargar()
 
     def mostrar(self, tipo: str) -> None:
         self.pestanas.setCurrentWidget(self.enviar)

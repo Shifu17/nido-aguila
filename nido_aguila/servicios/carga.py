@@ -2,7 +2,7 @@
 
 Un renglón por jugador; los hermanos repiten el nombre y el teléfono de su tutor y así quedan en la misma
 familia. `revisar` hace la carga completa dentro de una transacción y la deshace: los problemas que muestra
-son exactamente los de `jugadores.guardar_tutor` e `inscribir_jugador`, sin repetir aquí ninguna regla.
+son exactamente los de `jugadores.guardar_tutor`, `inscribir_jugador` y `ficha_medica.guardar_ficha`, sin repetir aquí ninguna regla.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from nido_aguila.datos.conexion import transaccion
 from nido_aguila.paleta import AMARILLO, AMARILLO_CLARO, BORDE, MARINO, SUAVE, sin_gato
 from nido_aguila.servicios import jugadores as jug
-from nido_aguila.servicios import respaldo
+from nido_aguila.servicios import ficha_medica, respaldo
 from nido_aguila.servicios.ajustes import Grupo, leer_general, listar_categorias, listar_grupos
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
@@ -53,13 +53,27 @@ DEL_TUTOR = [
     Columna("telefono", "Teléfono del tutor", 18, "10 dígitos. Ahí llegan los avisos por WhatsApp.", obligatoria=True),
     Columna("telefono2", "Otro teléfono", 18, "Opcional."),
     Columna("correo", "Correo", 28, "Opcional."),
+    Columna("rfc", "RFC del tutor", 18, "Opcional. 13 letras y números (12 si es de una empresa)."),
+    Columna("domicilio", "Domicilio del tutor", 40, "Opcional. Calle, número, colonia y ciudad."),
     Columna("em_nombre", "Emergencia: nombre", 28, "Opcional. A quién llamar si no contesta el tutor."),
     Columna("em_parentesco", "Emergencia: parentesco", 22, "Opcional. Abuela, tío…"),
     Columna("em_telefono", "Emergencia: teléfono", 20, "Opcional. 10 dígitos."),
     Columna("firma", "Firmó aviso de privacidad", 24,
             "Fecha en que lo firmó. Déjala vacía si todavía no lo firma en papel.", fecha=True),
 ]
-COLUMNAS = DEL_JUGADOR + DEL_TUTOR
+DE_LA_FICHA = [
+    Columna("sangre", "Tipo de sangre", 14, "Opcional. De la lista: O+, O-, A+… La ficha médica solo se carga si "
+            "el tutor ya firmó el aviso de privacidad."),
+    Columna("alergias", "Alergias", 28, "Opcional. Medicamentos, alimentos, picaduras…"),
+    Columna("padecimientos", "Padecimientos", 28, "Opcional. Asma, diabetes, lesiones…"),
+    Columna("medicamentos", "Medicamentos", 28, "Opcional. Los que toma de forma regular."),
+    Columna("servicio", "Servicio médico", 24, "Opcional. IMSS, ISSSTE, seguro…"),
+    Columna("notas_medicas", "Notas médicas", 28, "Opcional."),
+    Columna("cert_fecha", "Fecha del certificado médico", 20, "Opcional. Cuándo se expidió.", fecha=True),
+    Columna("cert_vence", "Vence el certificado médico", 20, "Obligatoria si escribes la fecha del certificado.",
+            fecha=True),
+]
+COLUMNAS = DEL_JUGADOR + DEL_TUTOR + DE_LA_FICHA
 
 NUEVO, YA_ESTA, PROBLEMA = "nuevo", "registrado", "problema"
 
@@ -101,7 +115,8 @@ def crear_plantilla(con: sqlite3.Connection, ruta: Path) -> Path:
     hoja.title = HOJA
     linea = Side(style="thin", color=sin_gato(BORDE))
     inicio = 1
-    for titulo, columnas in (("JUGADOR", DEL_JUGADOR), ("TUTOR A CARGO", DEL_TUTOR)):
+    for titulo, columnas in (("JUGADOR", DEL_JUGADOR), ("TUTOR A CARGO", DEL_TUTOR),
+                             ("FICHA MÉDICA (confidencial)", DE_LA_FICHA)):
         c = hoja.cell(1, inicio, titulo)
         c.font = Font(bold=True, size=12, color=sin_gato(MARINO))
         for j in range(inicio, inicio + len(columnas)):
@@ -129,7 +144,8 @@ def crear_plantilla(con: sqlite3.Connection, ruta: Path) -> Path:
     # Ayuda al pararse en una celda y listas desplegables. No impiden escribir: el programa revisa al cargar.
     listas = libro.create_sheet("Listas")
     opciones = {"categoria": [c.nombre for c in listar_categorias(con, solo_activas=True)],
-                "grupo": sorted({g.nombre for g in listar_grupos(con, solo_activos=True)}, key=str.casefold)}
+                "grupo": sorted({g.nombre for g in listar_grupos(con, solo_activos=True)}, key=str.casefold),
+                "sangre": ficha_medica.TIPOS_SANGRE, "servicio": ficha_medica.SERVICIOS_MEDICOS}
     for j, (clave, valores) in enumerate(opciones.items(), start=1):
         listas.cell(1, j, clave)
         for i, v in enumerate(valores, start=2):
@@ -169,8 +185,8 @@ def crear_plantilla(con: sqlite3.Connection, ruta: Path) -> Path:
     for i, col in enumerate(COLUMNAS, start=fila + 1):
         guia.cell(i, 1, col.titulo).font = Font(bold=col.obligatoria)
         guia.cell(i, 2, ("Obligatoria. " if col.obligatoria else "") + col.ayuda)
-    guia.cell(fila + len(COLUMNAS) + 2, 1, "Este archivo lleva datos personales de menores: bórralo cuando termines "
-              "la carga y no lo mandes por correo ni WhatsApp.").font = Font(italic=True, color=sin_gato(SUAVE))
+    guia.cell(fila + len(COLUMNAS) + 2, 1, "Este archivo lleva datos personales y de salud de menores: bórralo cuando "
+              "termines la carga y no lo mandes por correo ni WhatsApp.").font = Font(italic=True, color=sin_gato(SUAVE))
     ruta.parent.mkdir(parents=True, exist_ok=True)
     libro.save(ruta)
     return ruta
@@ -343,7 +359,8 @@ def _inscribir(con: sqlite3.Connection, sesion: Sesion, f: Fila,
         t = familias[clave]
         tutor_id = jug.guardar_tutor(con, sesion, jug.Tutor(
             None, t["tutor"], t["telefono"], t.get("telefono2"), t.get("correo"), t.get("em_nombre"),
-            t.get("em_parentesco"), t.get("em_telefono"), t.get("firma")))
+            t.get("em_parentesco"), t.get("em_telefono"), t.get("firma"),
+            rfc=t.get("rfc"), domicilio=t.get("domicilio")))
         if con_ese_telefono:
             nota = (f"Revisa: ese teléfono también es de {con_ese_telefono[0].nombre}. "
                     f"Se registrará a {t['tutor']} como otro tutor.")
@@ -355,8 +372,24 @@ def _inscribir(con: sqlite3.Connection, sesion: Sesion, f: Fila,
     jugador = jug.obtener_jugador(con, jug.inscribir_jugador(
         con, sesion, tutor_id, d["nombre"], nacimiento, categoria_id, int(d["numero"]) if d["numero"] else None,
         f.fechas.get("alta") or hoy(), d["curp"], grupo.id if grupo else None))
+    ficha = _ficha(f)
+    if not ficha.vacia:
+        if not ficha_medica.tiene_consentimiento(con, jugador.id):
+            raise ErrorUsuario("Trae ficha médica, pero su tutor no ha firmado el aviso de privacidad. "
+                               + ("Regístralo en «Jugadores», «Tutores y familias»" if tutor is not None
+                                  else "Escribe la fecha en «Firmó aviso de privacidad»")
+                               + ", o deja vacías las columnas de la ficha.")
+        ficha_medica.guardar_ficha(con, sesion, jugador.id, ficha)
     return replace(f, estado=NUEVO, mensaje=nota, numero=jugador.numero,
                    categoria=categoria.nombre + (f" · {grupo.nombre}" if grupo else ""))
+
+
+def _ficha(f: Fila) -> ficha_medica.Ficha:
+    d = f.datos
+    return ficha_medica.Ficha(
+        d["sangre"].upper().replace(" ", ""), d["alergias"], d["padecimientos"], d["medicamentos"], d["servicio"],
+        d["notas_medicas"], iso(f.fechas["cert_fecha"]) if "cert_fecha" in f.fechas else None,
+        iso(f.fechas["cert_vence"]) if "cert_vence" in f.fechas else None)
 
 
 def _categoria(con: sqlite3.Connection, nombre: str) -> int | None:

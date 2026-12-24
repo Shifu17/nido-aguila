@@ -188,6 +188,10 @@ class VentanaPrincipal(QMainWindow):
         self.ir("avisos")
         self.avisos.avisar_a(tutor_id)
 
+    def ver_cumpleanos(self) -> None:
+        self.ir("avisos")
+        self.avisos.pestanas.setCurrentWidget(self.avisos.cumpleanos)
+
     def ver_bajas(self) -> None:
         self.ir("jugadores")
         pestana = self.jugadores.jugadores

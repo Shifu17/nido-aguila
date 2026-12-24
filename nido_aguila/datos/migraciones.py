@@ -429,6 +429,37 @@ CREATE TABLE documentos (
 );
 """
 
+M008_MENSUALIDAD_UNICA_TUTOR_COMUNICADOS = """
+-- Una sola mensualidad para todo el club: es el precio del concepto «Mensualidad». Las categorías ya no
+-- tienen cuota (la columna `categorias.cuota` queda como estaba, sin uso). Se toma la que ya se cobraba si es la
+-- misma en todas las categorías con jugadores activos (o, sin jugadores, en todas las activas). Si había
+-- varias no se adivina: queda en 0 y el programa pide escribirla antes de generar.
+UPDATE conceptos SET precio = COALESCE((
+  SELECT CASE WHEN MIN(cuota) = MAX(cuota) THEN MIN(cuota) ELSE 0 END FROM categorias
+  WHERE CASE WHEN EXISTS (SELECT 1 FROM jugadores WHERE estatus = 'activo')
+             THEN id IN (SELECT categoria_id FROM jugadores WHERE estatus = 'activo')
+             ELSE activa = 1 END), 0)
+WHERE tipo = 'mensualidad';
+
+-- Datos del tutor: opcionales (los que ya estaban no los tienen).
+ALTER TABLE tutores ADD COLUMN rfc TEXT;
+ALTER TABLE tutores ADD COLUMN domicilio TEXT;
+
+-- Mensajes que no son de cobranza: al grupo general de WhatsApp y felicitaciones de cumpleaños.
+CREATE TABLE comunicados (
+  id INTEGER PRIMARY KEY,
+  fecha TEXT NOT NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('general', 'cumpleanos')),
+  destino TEXT NOT NULL CHECK (destino IN ('grupo', 'tutor')),
+  jugador_id INTEGER REFERENCES jugadores(id),
+  mensaje TEXT NOT NULL,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  CHECK ((tipo = 'cumpleanos' AND jugador_id IS NOT NULL)
+         OR (tipo = 'general' AND jugador_id IS NULL AND destino = 'grupo'))
+);
+CREATE INDEX ix_comunicados_jugador ON comunicados (jugador_id, fecha);
+"""
+
 MIGRACIONES: list[tuple[int, str, str]] = [
     (1, "inicial", M001_INICIAL),
     (2, "segundo teléfono del tutor", M002_TUTORES),
@@ -437,4 +468,5 @@ MIGRACIONES: list[tuple[int, str, str]] = [
     (5, "uniformes y utilería", M005_UNIFORMES_UTILERIA),
     (6, "código de recuperación", M006_RECUPERACION),
     (7, "CURP, grupos, recargos y documentos", M007_CURP_GRUPOS_RECARGOS_DOCUMENTOS),
+    (8, "mensualidad única, datos del tutor y comunicados", M008_MENSUALIDAD_UNICA_TUTOR_COMUNICADOS),
 ]

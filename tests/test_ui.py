@@ -135,7 +135,8 @@ def test_pestanas_cargan_datos(con, admin, cajero):
     assert p.categorias.tabla.rowCount() == 10
     assert p.conceptos.tabla.rowCount() == 3
     assert p.usuarios.tabla.rowCount() == 2
-    assert item(p.categorias.tabla, 0, 2).text() == "$600.00"
+    assert item(p.categorias.tabla, 0, 2).text() == "Activa"
+    assert item(p.conceptos.tabla, 0, 2).text() == "$600.00"            # la mensualidad
 
 
 def test_guardar_general(con, admin, sin_mensajes):
@@ -166,25 +167,24 @@ def test_dialogo_categoria_valida_y_guarda(con, admin):
     d.nombre.setText("2019")
     d.desde.setValue(2015)
     d.hasta.setValue(2015)
-    d.cuota.setText("550")
     d._intentar()
     assert d.result() == 0 and "'2015'" in d.mensaje.text()
     d.por_anio.setChecked(False)
-    d.cuota.setText("abc")
     d._intentar()
-    assert "importe" in d.mensaje.text()
-    d.cuota.setText("$550")
-    d._intentar()
-    assert any(c.nombre == "2019" and c.cuota == 55000 and not c.por_anio for c in ajustes.listar_categorias(con))
+    assert any(c.nombre == "2019" and not c.por_anio for c in ajustes.listar_categorias(con))
 
 
-def test_dialogo_concepto_mensualidad_sin_precio(con, admin):
+def test_dialogo_concepto_mensualidad(con, admin):
     mensualidad = ajustes.listar_conceptos(con)[0]
     d = ui_ajustes.DialogoConcepto(None, con, admin, mensualidad)
-    assert not d.precio.isEnabled() and not d.activo.isEnabled()
+    assert d.precio.isEnabled() and not d.activo.isEnabled()
+    d.precio.setText("abc")
+    d._intentar()
+    assert "importe" in d.mensaje.text()
+    d.precio.setText("$550")
     d.nombre.setText("Mensualidad")
     d._intentar()
-    assert d.mensaje.isHidden()
+    assert d.result() == 1 and ajustes.listar_conceptos(con)[0].precio == 55000
 
 
 def test_nuevo_usuario_desde_la_pantalla(con, admin):

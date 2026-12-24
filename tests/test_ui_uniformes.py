@@ -72,6 +72,9 @@ class NavFalso:
     def ver_bajas(self) -> None:
         self.llamadas.append(("bajas", None))
 
+    def ver_cumpleanos(self) -> None:
+        self.llamadas.append(("cumpleanos", None))
+
 
 @pytest.fixture
 def club(con, admin) -> dict[str, int]:

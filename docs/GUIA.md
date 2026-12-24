@@ -14,16 +14,18 @@ No pide permisos de administrador. Los datos del club se guardan aparte (`%LOCAL
 
 - El programa pide crear la cuenta del **administrador**. Al crearla muestra un **código de recuperación**: anótalo en papel y guárdalo. Sirve para poner una contraseña nueva si se olvida.
 - Si el club ya tenía datos en otra computadora, en esa misma pantalla pulsa **«¿Ya tenías datos? Restaurar un respaldo»** y elige el respaldo (en la USB: carpeta `NidoAguila respaldos`).
-- En **Ajustes** el administrador captura los datos del club, el logo, las categorías y cuotas, el descuento por hermanos, los conceptos de cobro (inscripción, uniformes con su precio…) y los usuarios de quienes cobran.
-- Para registrar a todos los jugadores de una vez: **Carga masiva**. Descarga la plantilla de Excel, llena un renglón por jugador con los datos de su tutor, súbela y revisa antes de guardar. Borra el archivo al terminar: lleva datos de menores.
+- En **Ajustes** el administrador captura los datos del club, el logo, las categorías, la mensualidad (una sola para todos, en **Ajustes → Conceptos**), el enlace del grupo de WhatsApp, el descuento por hermanos, los conceptos de cobro (inscripción, uniformes con su precio…) y los usuarios de quienes cobran.
+- Para registrar a todos los jugadores de una vez: **Carga masiva**. Descarga la plantilla de Excel, llena un renglón por jugador con los datos de su tutor (también RFC, domicilio y ficha médica, opcionales), súbela y revisa antes de guardar. La ficha médica solo se carga si el tutor ya firmó el aviso de privacidad. Borra el archivo al terminar: lleva datos de salud de menores.
 - En **Ajustes → Respaldos** conecta la USB del club y pulsa **Elegir USB…**.
 
 ## 3. Cada mes
 
 1. **Mensualidades → Generar cargos**, el **día 1**: genera las mensualidades del mes (el inicio avisa si faltan). Aplica solas las becas y el descuento por hermanos. A una mensualidad generada tarde no se le cobra el recargo de los días que ya pasaron.
 2. **Avisos**: unos días antes del vencimiento, «Vence pronto»; después, «Ya venció». Cada familia tiene su mensaje listo; **Abrir WhatsApp** lo abre con el texto escrito y solo falta enviarlo.
+   - **Grupo general**: un solo mensaje para todas las familias. El programa lo copia y abre el grupo; ahí se pega (Ctrl+V) y se envía.
+   - **Cumpleaños**: quién cumple años estos días, para felicitarlo con un mensaje al tutor o en el grupo.
 
-3. **Recargos**: se ponen solos. Del 1 al 5, cuota normal; del 6 al 15, $50; del 16 a fin de mes, otros $50. Se cambian en **Ajustes → Recargos** y un administrador puede perdonar uno en Cobrar, con motivo.
+3. **Recargos**: se ponen solos. Del 1 al 5, la mensualidad normal; del 6 al 15, $50; del 16 a fin de mes, otros $50. Se cambian en **Ajustes → Recargos** y un administrador puede perdonar uno en Cobrar, con motivo.
 
 ## 4. Cobrar
 

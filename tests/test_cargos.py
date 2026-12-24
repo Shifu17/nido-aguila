@@ -1,4 +1,5 @@
 """Cargos: mensualidades con becas y descuento por hermanos, inscripciones, cargos extra y saldos iniciales."""
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -18,21 +19,15 @@ def fecha_fija(monkeypatch):
         monkeypatch.setattr(modulo, "hoy", lambda: HOY)
 
 
-def cat(con, nombre: str) -> ajustes.Categoria:
-    return next(c for c in ajustes.listar_categorias(con) if c.nombre == nombre)
-
-
-def cambiar_cuota(con, admin, nombre: str, cuota: int) -> None:
-    c = cat(con, nombre)
-    ajustes.guardar_categoria(con, admin, ajustes.Categoria(c.id, c.nombre, c.anio_desde, c.anio_hasta, cuota,
-                                                            c.orden, c.activa))
+def cambiar_mensualidad(con, admin, precio: int) -> None:
+    m = cg.concepto_de_tipo(con, "mensualidad")
+    ajustes.guardar_concepto(con, admin, replace(m, precio=precio))
 
 
 @pytest.fixture
 def familia(con, admin) -> dict[str, int]:
-    """Ana con tres hijos (cuotas 2013: $700, 2015 y 2016: $600) y José con un hijo."""
+    """Ana con tres hijos (mensualidad única: $600) y José con un hijo."""
     ajustes.guardar_descuentos_hermanos(con, admin, [(2, 1000), (3, 1500)])
-    cambiar_cuota(con, admin, "2013", 70000)
     ana = j.guardar_tutor(con, admin, j.Tutor(None, "Ana López", "8441234567"))
     jose = j.guardar_tutor(con, admin, j.Tutor(None, "José Peña", "8180001234"))
     return {
@@ -61,18 +56,18 @@ def test_periodos():
 
 # --- Descuento por hermanos y becas ----------------------------------------------------
 
-def test_hermanos_paga_completo_el_de_cuota_mas_alta(con, familia):
+def test_hermanos_paga_completo_el_mayor(con, familia):
     p = por_jugador(cg.proponer(con, "mensualidad", "2026-12"))
-    assert p["Sofía López"] == (70000, 0, None)                                # cuota más alta: completo
+    assert p["Sofía López"] == (60000, 0, None)                                # la mayor: completo
     assert p["Luis López"] == (60000, 9000, "Hermanos 15% (3 hermanos)")
     assert p["Mía López"] == (60000, 9000, "Hermanos 15% (3 hermanos)")
     assert p["Mateo Peña"] == (60000, 0, None)                                 # hijo único
 
 
-def test_empate_de_cuota_paga_completo_el_mayor(con, admin, familia):
-    cambiar_cuota(con, admin, "2013", 60000)
-    p = por_jugador(cg.proponer(con, "mensualidad", "2026-12"))
-    assert p["Sofía López"][1] == 0 and p["Luis López"][1] == p["Mía López"][1] == 9000
+def test_la_mensualidad_es_la_misma_en_todas_las_categorias(con, admin, familia):
+    cambiar_mensualidad(con, admin, 72500)
+    con.execute("UPDATE categorias SET cuota = 10000 WHERE nombre = '2015'")   # la cuota vieja ya no cuenta
+    assert {p.importe for p in cg.proponer(con, "mensualidad", "2026-12")} == {72500}
 
 
 def test_la_ultima_fila_vale_para_mas_hermanos(con, admin, familia):
@@ -99,7 +94,7 @@ def test_beca_mayor_gana_a_hermanos(con, admin, familia):
 def test_beca_al_que_paga_completo(con, admin, familia):
     cg.asignar_beca(con, admin, familia["sofia"], 10000, "Talento", "2026-12")
     p = por_jugador(cg.proponer(con, "mensualidad", "2026-12"))
-    assert p["Sofía López"] == (70000, 70000, "Beca 100%: Talento")
+    assert p["Sofía López"] == (60000, 60000, "Beca 100%: Talento")
     assert p["Luis López"][1] == 9000          # sus hermanos siguen con el 15%
 
 
@@ -113,13 +108,13 @@ def test_beca_solo_en_sus_meses(con, admin, familia):
 
 def test_concepto_sin_descuentos(con, admin, familia):
     m = cg.concepto_de_tipo(con, "mensualidad")
-    ajustes.guardar_concepto(con, admin, ajustes.Concepto(m.id, m.nombre, m.tipo, 0, False))
+    ajustes.guardar_concepto(con, admin, ajustes.Concepto(m.id, m.nombre, m.tipo, 60000, False))
     assert all(p.descuento == 0 for p in cg.proponer(con, "mensualidad", "2026-12"))
 
 
 def test_redondeo_al_centavo(con, admin, familia):
     ajustes.guardar_descuentos_hermanos(con, admin, [(2, 1250)])
-    cambiar_cuota(con, admin, "2015", 55555)
+    cambiar_mensualidad(con, admin, 55555)
     p = por_jugador(cg.proponer(con, "mensualidad", "2026-12"))
     assert p["Luis López"][1] == 6944     # 12.5% de $555.55 = $69.44375 → $69.44
 
@@ -164,7 +159,7 @@ def test_generar_mensualidades_una_sola_vez(con, cajero, familia):
         "Mensualidad diciembre 2026", 51000, "2026-12-10", "2026-12")
     accion, detalle = con.execute("SELECT accion, detalle FROM bitacora ORDER BY id DESC").fetchone()
     assert accion == "generación de mensualidades"
-    assert detalle == "diciembre 2026: 4 cargos por $2,320.00"     # 700 + 510 + 510 + 600
+    assert detalle == "diciembre 2026: 4 cargos por $2,220.00"     # 600 + 510 + 510 + 600
 
 
 def test_generar_respeta_vencimiento_configurado(con, admin, familia):
@@ -191,9 +186,11 @@ def test_jugador_nuevo_despues_de_generar(con, admin, familia):
     assert diego.motivo_descuento == "Hermanos 10% (2 hermanos)"
 
 
-def test_cuota_en_cero_no_genera(con, admin, familia):
-    cambiar_cuota(con, admin, "2016", 0)
-    assert "Mía López" not in por_jugador(cg.proponer(con, "mensualidad", "2026-12"))
+def test_sin_mensualidad_escrita_no_genera_y_lo_dice(con, admin, familia):
+    con.execute("UPDATE conceptos SET precio = 0 WHERE tipo = 'mensualidad'")
+    assert cg.falta_mensualidad(con) and cg.proponer(con, "mensualidad", "2026-12") == []
+    with pytest.raises(ErrorUsuario, match="Ajustes → Conceptos"):
+        cg.generar(con, admin, "mensualidad", "2026-12")
 
 
 def test_inscripcion(con, admin, familia):
@@ -208,9 +205,9 @@ def test_inscripcion(con, admin, familia):
         cg.generar(con, admin, "inscripcion", "2028")
 
 
-def test_cambiar_la_cuota_no_altera_lo_generado(con, admin, familia):
+def test_cambiar_la_mensualidad_no_altera_lo_generado(con, admin, familia):
     cg.generar(con, admin, "mensualidad", "2026-12")
-    cambiar_cuota(con, admin, "2015", 99900)
+    cambiar_mensualidad(con, admin, 99900)
     ajustes.guardar_descuentos_hermanos(con, admin, [])
     luis = cg.cargos_de_jugador(con, familia["luis"])[0]
     assert (luis.importe, luis.descuento) == (60000, 9000)
@@ -255,7 +252,7 @@ def test_estado_de_cuenta_del_tutor(con, admin, familia):
     cg.generar(con, admin, "mensualidad", "2026-11")
     cg.generar(con, admin, "mensualidad", "2026-12")
     cargos = cg.cargos_de_tutor(con, familia["ana"])
-    assert len(cargos) == 6 and cg.total_saldo(cargos) == 2 * (70000 + 51000 + 51000)
+    assert len(cargos) == 6 and cg.total_saldo(cargos) == 2 * (60000 + 51000 + 51000)
     estados = {(c.jugador, c.periodo): c.estado(HOY) for c in cargos}
     assert estados[("Luis López", "2026-11")] == "vencido"      # venció el 10 de noviembre
     assert estados[("Luis López", "2026-12")] == "pendiente"    # vence el 10 de diciembre

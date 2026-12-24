@@ -13,7 +13,8 @@ La demo anterior quedó guardada en la etiqueta de git `demo-final` (se puede co
 | Usuarios | Usuario y contraseña con roles **Administrador** y **Cajero**. El recibo y el corte muestran quién cobró |
 | Vencimiento | Día fijo de cada mes, configurable en Ajustes. Recordatorio X días antes (configurable) |
 | Abonos | Sí. Un cargo puede pagarse en partes y el recibo muestra el saldo pendiente |
-| Descuento por hermanos | Tabla configurable por número de hermanos activos (2 → X%, 3 → Y%, 4+ → Z%…). Se aplica **del 2.º hijo en adelante**; el que paga completo es el de **cuota más alta** (empate: el mayor de edad) |
+| Descuento por hermanos | Tabla configurable por número de hermanos activos (2 → X%, 3 → Y%, 4+ → Z%…). Se aplica **del 2.º hijo en adelante**; paga completo el **mayor de edad** (hasta el 23 dic 2026, el de cuota más alta) |
+| Mensualidad | **Una sola para todo el club** (cambio del 23 dic 2026; antes, una cuota por categoría). Se cambia en Ajustes → Conceptos |
 | Becas | Porcentaje por jugador (50%, 100%…), con motivo y vigencia |
 | Beca + hermanos | Se aplica **solo el descuento mayor**, nunca se suman |
 | Recibo | Hoja carta con **dos recibos iguales**: "Original — Tutor" y "Copia — Administración". El PDF es igual |
@@ -110,6 +111,8 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 - **Carga masiva (23 dic 2026, pedido aparte):** sección nueva «Carga masiva» (solo administradores). Plantilla de Excel con un renglón por jugador y los datos de su tutor; los hermanos se juntan por nombre y teléfono del tutor. Se revisa renglón por renglón sin guardar nada, con las mismas reglas de la inscripción normal, y se cargan los que están bien, con respaldo previo. Subir el archivo otra vez no repite a nadie. Sin cambios en la base. Publicada como versión 1.2.0. 532 pruebas pasan y Pyright sin errores.
 
 - **Versión 1.2.1 (23 dic 2026, pedido aparte):** la actualización se busca, descarga e instala al abrir, antes del inicio de sesión (ventana «Buscando actualizaciones…» con avance). «Entrar sin esperar», o si no hay respuesta en 10 segundos, deja entrar y se instala al cerrar.
+
+- **Mejoras pedidas por el club (23 dic 2026, sin publicar):** migración 8. Mensualidad única (toma la que ya se cobraba si era igual en todas las categorías; si no, pide escribirla). RFC y domicilio del tutor en su registro y en la plantilla de Excel. Ficha médica al inscribir y en la plantilla, solo con el aviso de privacidad firmado. Avisos al grupo general de WhatsApp (copia el texto y abre el grupo) y cumpleaños, al tutor o al grupo, con aviso en el Inicio. El aviso de privacidad menciona los datos y usos nuevos.
 
 ## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026, sin empezar)
 

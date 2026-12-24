@@ -31,6 +31,8 @@ class Navegador(Protocol):
 
     def ver_bajas(self) -> None: ...
 
+    def ver_cumpleanos(self) -> None: ...
+
 
 def error(padre: QWidget | None, mensaje: str) -> None:
     QMessageBox.warning(padre, "Nido Águila", mensaje)

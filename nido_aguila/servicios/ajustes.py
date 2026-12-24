@@ -26,6 +26,9 @@ TIPOS_CONCEPTO = {"mensualidad": "Mensualidad", "inscripcion": "Inscripción",
                   "uniforme": "Uniforme", "otro": "Otro"}
 
 
+_GRUPO = re.compile(r"(?:https?://)?chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9_-]{10,40})/?(?:\?\S*)?")
+
+
 def carpeta_de(con: sqlite3.Connection) -> Path:
     """Carpeta donde vive el archivo de la base abierta (ahí se guarda el logo)."""
     for fila in con.execute("PRAGMA database_list"):
@@ -45,6 +48,7 @@ class General:
     domicilio: str = ""   # aparece en el aviso de privacidad y en los recibos
     telefono: str = ""
     logo2: str | None = None  # el del club hermano
+    grupo_whatsapp: str = ""  # enlace de invitación del grupo general
 
 
 def _valores(con: sqlite3.Connection) -> dict[str, str]:
@@ -55,7 +59,7 @@ def leer_general(con: sqlite3.Connection) -> General:
     v = _valores(con)
     return General(v.get("club_nombre", "Club"), int(v.get("dia_vencimiento", "10")),
                    int(v.get("dias_aviso", "3")), v.get("logo"), v.get("club_domicilio", ""),
-                   v.get("club_telefono", ""), v.get("logo2"))
+                   v.get("club_telefono", ""), v.get("logo2"), v.get("grupo_whatsapp", ""))
 
 
 def _poner(con: sqlite3.Connection, clave: str, valor: str) -> None:
@@ -63,10 +67,23 @@ def _poner(con: sqlite3.Connection, clave: str, valor: str) -> None:
                 "ON CONFLICT (clave) DO UPDATE SET valor=excluded.valor", (clave, valor))
 
 
+def _validar_grupo(enlace: str) -> str:
+    """El enlace de invitación del grupo, sin lo que WhatsApp agrega al compartirlo. Vacío = sin grupo."""
+    enlace = enlace.strip()
+    if not enlace:
+        return ""
+    m = _GRUPO.fullmatch(enlace)
+    if m is None:
+        raise ErrorUsuario("El enlace del grupo debe ser como https://chat.whatsapp.com/… En WhatsApp: abre el grupo, "
+                           "toca su nombre y elige «Invitar mediante enlace».")
+    return f"https://chat.whatsapp.com/{m.group(1)}"
+
+
 def guardar_general(con: sqlite3.Connection, por: Sesion, club_nombre: str,
                     dia_vencimiento: int, dias_aviso: int,
-                    domicilio: str | None = None, telefono: str | None = None) -> None:
-    """Domicilio y teléfono en None conservan lo que ya estaba guardado."""
+                    domicilio: str | None = None, telefono: str | None = None,
+                    grupo_whatsapp: str | None = None) -> None:
+    """Domicilio, teléfono y grupo en None conservan lo que ya estaba guardado."""
     requiere_admin(por)
     club_nombre = " ".join(club_nombre.split())
     if not club_nombre:
@@ -75,6 +92,7 @@ def guardar_general(con: sqlite3.Connection, por: Sesion, club_nombre: str,
         raise ErrorUsuario("El día de vencimiento debe ser del 1 al 28 (así existe en todos los meses).")
     if not 0 <= dias_aviso <= 15:
         raise ErrorUsuario("Los días de aviso deben ser de 0 a 15.")
+    grupo = None if grupo_whatsapp is None else _validar_grupo(grupo_whatsapp)
     recargos = leer_recargos(con)
     if recargos.activo and dia_vencimiento >= recargos.dia1:
         raise ErrorUsuario(f"El primer recargo empieza el día {recargos.dia1}: la mensualidad debe vencer antes. "
@@ -83,6 +101,8 @@ def guardar_general(con: sqlite3.Connection, por: Sesion, club_nombre: str,
         antes = leer_general(con)
         domicilio = antes.domicilio if domicilio is None else " ".join(domicilio.split())
         telefono = antes.telefono if telefono is None else " ".join(telefono.split())
+        grupo = antes.grupo_whatsapp if grupo is None else grupo
+        _poner(con, "grupo_whatsapp", grupo)
         _poner(con, "club_nombre", club_nombre)
         _poner(con, "dia_vencimiento", str(dia_vencimiento))
         _poner(con, "dias_aviso", str(dias_aviso))
@@ -94,6 +114,8 @@ def guardar_general(con: sqlite3.Connection, por: Sesion, club_nombre: str,
             ("aviso", antes.dias_aviso, dias_aviso),
             ("domicilio", antes.domicilio, domicilio),
             ("teléfono", antes.telefono, telefono)) if a != d]
+        if antes.grupo_whatsapp != grupo:            # el enlace no se escribe: con él cualquiera entra al grupo
+            cambios.append("enlace del grupo de WhatsApp")
         if cambios:
             registrar(con, por, "ajustes generales", "; ".join(cambios))
 
@@ -155,7 +177,6 @@ class Categoria:
     nombre: str
     anio_desde: int | None
     anio_hasta: int | None
-    cuota: int          # centavos
     orden: int = 0
     activa: bool = True
 
@@ -166,7 +187,7 @@ class Categoria:
 
 def listar_categorias(con: sqlite3.Connection, solo_activas: bool = False) -> list[Categoria]:
     sql = "SELECT * FROM categorias" + (" WHERE activa=1" if solo_activas else "") + " ORDER BY orden, nombre"
-    return [Categoria(f["id"], f["nombre"], f["anio_desde"], f["anio_hasta"], f["cuota"], f["orden"],
+    return [Categoria(f["id"], f["nombre"], f["anio_desde"], f["anio_hasta"], f["orden"],
                       bool(f["activa"])) for f in con.execute(sql)]
 
 
@@ -182,8 +203,6 @@ def _validar_categoria(con: sqlite3.Connection, c: Categoria) -> Categoria:
             raise ErrorUsuario(f"Los años de nacimiento deben estar entre 1990 y {actual}.")
         if c.anio_desde > c.anio_hasta:
             raise ErrorUsuario("El año 'desde' no puede ser mayor que el año 'hasta'.")
-    if c.cuota < 0:
-        raise ErrorUsuario("La cuota no puede ser negativa.")
     if c.activa and c.anio_desde is not None:
         for otra in listar_categorias(con, solo_activas=True):
             if otra.id == c.id or not otra.por_anio:
@@ -201,24 +220,21 @@ def guardar_categoria(con: sqlite3.Connection, por: Sesion, c: Categoria) -> int
     requiere_admin(por)
     with transaccion(con):
         c = _validar_categoria(con, c)
-        valores = (c.nombre, c.anio_desde, c.anio_hasta, c.cuota, c.orden, int(c.activa))
+        valores = (c.nombre, c.anio_desde, c.anio_hasta, c.orden, int(c.activa))
         try:
             if c.id is None:
-                nuevo = con.execute("INSERT INTO categorias (nombre, anio_desde, anio_hasta, cuota, orden, activa)"
-                                    " VALUES (?,?,?,?,?,?)", valores).lastrowid
+                nuevo = con.execute("INSERT INTO categorias (nombre, anio_desde, anio_hasta, orden, activa)"
+                                    " VALUES (?,?,?,?,?)", valores).lastrowid
                 assert nuevo is not None
-                registrar(con, por, "alta de categoría", f"{c.nombre}, cuota {formato(c.cuota)}")
+                registrar(con, por, "alta de categoría", c.nombre)
                 return nuevo
             antes = con.execute("SELECT * FROM categorias WHERE id=?", (c.id,)).fetchone()
             if antes is None:
                 raise ErrorUsuario("La categoría no existe.")
-            con.execute("UPDATE categorias SET nombre=?, anio_desde=?, anio_hasta=?, cuota=?, orden=?, activa=?"
+            con.execute("UPDATE categorias SET nombre=?, anio_desde=?, anio_hasta=?, orden=?, activa=?"
                         " WHERE id=?", (*valores, c.id))
         except sqlite3.IntegrityError:
             raise ErrorUsuario(f"Ya existe una categoría llamada '{c.nombre}'.") from None
-        if antes["cuota"] != c.cuota:
-            registrar(con, por, "cambio de cuota",
-                      f"{c.nombre}: {formato(antes['cuota'])} → {formato(c.cuota)}")
         if bool(antes["activa"]) != c.activa:
             registrar(con, por, "categoría activada" if c.activa else "categoría desactivada", c.nombre)
         return c.id
@@ -276,7 +292,7 @@ class Concepto:
     id: int | None
     nombre: str
     tipo: str
-    precio: int         # centavos; la mensualidad usa la cuota de la categoría
+    precio: int         # centavos; el de la mensualidad es el mismo para todo el club
     aplica_descuentos: bool
     activo: bool = True
 
@@ -327,14 +343,15 @@ def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
             raise ErrorUsuario("El tipo de un concepto no se puede cambiar.")
         if antes["tipo"] == "mensualidad" and not c.activo:
             raise ErrorUsuario("La mensualidad no se puede desactivar.")
-        precio = 0 if antes["tipo"] == "mensualidad" else c.precio
+        if antes["tipo"] == "mensualidad" and c.precio <= 0:
+            raise ErrorUsuario("Escribe de cuánto es la mensualidad.")
         try:
             con.execute("UPDATE conceptos SET nombre=?, precio=?, aplica_descuentos=?, activo=? WHERE id=?",
-                        (nombre, precio, int(c.aplica_descuentos), int(c.activo), c.id))
+                        (nombre, c.precio, int(c.aplica_descuentos), int(c.activo), c.id))
         except sqlite3.IntegrityError:
             raise ErrorUsuario(f"Ya existe un concepto llamado '{nombre}'.") from None
-        if antes["precio"] != precio:
-            registrar(con, por, "cambio de precio", f"{nombre}: {formato(antes['precio'])} → {formato(precio)}")
+        if antes["precio"] != c.precio:
+            registrar(con, por, "cambio de precio", f"{nombre}: {formato(antes['precio'])} → {formato(c.precio)}")
         return c.id
 
 

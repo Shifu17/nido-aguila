@@ -31,7 +31,7 @@ TEMAS = [
 <h3>Lo de todos los días</h3>
 <ol>
 <li><b>Abre el programa</b> y revisa los avisos amarillos del Inicio: dicen si falta algo (mensualidades por generar,
-bajas que deben, utilería baja, respaldo a la USB).</li>
+cumpleaños, bajas que deben, utilería baja, respaldo a la USB).</li>
 <li><b>Cobra</b> a quien llegue: botón «Cobrar» del menú.</li>
 <li><b>Avisa</b> por WhatsApp a quien está por vencer o ya venció: botón «Avisos».</li>
 <li>Al terminar, saca tu <b>corte de caja</b> en «Reportes».</li>
@@ -82,7 +82,7 @@ motivo. Lo que se había pagado vuelve a quedar pendiente y se cobra otra vez bi
     Tema("recargos", "Recargos por pago tardío", """
 <h3>La regla</h3>
 <ul>
-<li><b>Del 1 al 5:</b> cuota normal, según el tabulador de categorías.</li>
+<li><b>Del 1 al 5:</b> la mensualidad normal.</li>
 <li><b>Del 6 al 15:</b> $50 de recargo.</li>
 <li><b>Del 16 a fin de mes:</b> otros $50 (en total, $100).</li>
 </ul>
@@ -101,6 +101,8 @@ motivo. Lo que se había pagado vuelve a quedar pendiente y se cobra otra vez bi
 recargo» y escribe el motivo. Queda cancelado y no se vuelve a poner.</p>
 """),
     Tema("avisos", "Avisos por WhatsApp", """
+<p>La pestaña «Cobranza» avisa familia por familia; «Grupo general», a todas con un solo mensaje; «Cumpleaños» es para
+felicitar.</p>
 <h3>1. ¿A quién avisar?</h3>
 <ul>
 <li>«Vence pronto»: recordatorio amable a quien todavía está a tiempo.</li>
@@ -117,7 +119,18 @@ enviarlo solo.</li>
 </ol>
 <p>Si WhatsApp no abre, usa «Copiar mensaje» y pégalo en el chat.</p>
 <h3>Lo que ya se envió</h3>
-<p>Pestaña «Enviados»: fecha, familia, mensaje y quién lo envió.</p>
+<p>Pestaña «Cobranza enviada»: fecha, familia, mensaje y quién lo envió.</p>
+<h3>Aviso para todos: el grupo general</h3>
+<ol>
+<li>Una sola vez, un administrador pega el enlace del grupo en «Ajustes», pestaña «General», «Grupo de WhatsApp». El enlace
+sale en WhatsApp: abre el grupo, toca su nombre y elige «Invitar mediante enlace».</li>
+<li>En la pestaña «Grupo general», escribe el mensaje y presiona «Copiar y abrir el grupo».</li>
+<li>En el grupo, pégalo (<b>Ctrl+V</b>) y envíalo. WhatsApp no deja que el programa lo escriba solo.</li>
+</ol>
+<p>Lo leen todas las familias: no escribas ahí adeudos ni datos de alguien. «Usar otra vez» repite un mensaje anterior.</p>
+<h3>Cumpleaños</h3>
+<p>Pestaña «Cumpleaños»: quién cumple años estos días (también sale en el Inicio). Elige al jugador y si la felicitación va
+«Al tutor» o «Al grupo general». La del grupo no dice la edad, y solo se puede si el tutor firmó el aviso de privacidad.</p>
 <h3>Cambiar el texto de siempre</h3>
 <p>Pestaña «Plantillas» (solo administradores). Lo que va entre llaves, como {tutor} o {total}, se cambia solo por el
 dato de cada familia. {recargos} explica la regla de recargos.</p>
@@ -141,9 +154,9 @@ guardar. La baja no borra la deuda: se sigue pudiendo cobrar y aparece en el Ini
 <p>Filtra por «Bajas» (ahí se ve cuánto debe cada uno), elige al jugador y presiona «Reingreso». Si dejó un adeudo, el
 programa lo avisa. Conserva su número y su historial.</p>
 <h3>Ficha médica</h3>
-<p>Solo administradores, y solo si el tutor ya firmó el aviso de privacidad. Cada consulta queda registrada.</p>
+<p>Se captura al inscribir, a la derecha, o después con el botón «Ficha médica». Solo administradores, y solo si el tutor ya firmó el aviso de privacidad. Cada consulta queda registrada.</p>
 <h3>Tutores y familias</h3>
-<p>Ahí se corrigen teléfonos, se registra la firma del aviso de privacidad y se imprime para firmarlo.</p>
+<p>Ahí se corrigen teléfonos, RFC y domicilio (los dos opcionales), se registra la firma del aviso de privacidad y se imprime para firmarlo.</p>
 """),
     Tema("carga", "Carga masiva desde Excel", _SOLO_ADMIN + """
 <p>Para registrar a muchos jugadores y a sus tutores de una vez, por ejemplo al empezar a usar el programa.</p>
@@ -153,6 +166,8 @@ programa lo avisa. Conserva su número y su historial.</p>
 <li>Presiona «Descargar plantilla…» y ábrela en Excel. Escribe un renglón por jugador, sin cambiar los títulos.</li>
 <li>Es obligatorio: nombre y fecha de nacimiento del jugador, nombre y teléfono del tutor.</li>
 <li><b>Hermanos:</b> un renglón para cada uno, con el mismo nombre y teléfono del tutor. Quedan en la misma familia.</li>
+<li>Opcional: RFC y domicilio del tutor, y la <b>ficha médica</b> del jugador. La ficha solo se carga si el renglón trae la
+fecha en que el tutor firmó el aviso de privacidad.</li>
 <li>Si dejas vacía la categoría, se asigna por año de nacimiento; si dejas vacío el número, toma el siguiente.</li>
 </ol>
 <h3>2. Revisar</h3>
@@ -162,7 +177,7 @@ naranja conviene revisarlo, gris ya estaba registrado y rojo tiene un problema.<
 <p>El botón amarillo registra a los que están listos. Corrige los rojos en el mismo archivo y súbelo otra vez: los que ya
 quedaron no se repiten ni se cambian.</p>
 <p>No carga adeudos: lo pagado antes se captura en «Mensualidades», pestaña «Saldos iniciales». El archivo lleva datos de
-menores: bórralo al terminar.</p>
+salud de menores: bórralo al terminar.</p>
 """),
     Tema("documentos", "Documentos de los jugadores", """
 <p>Dice qué papeles entregó cada jugador (acta, CURP, comprobante de domicilio, INE del tutor, fotografía) y cuáles
@@ -190,7 +205,7 @@ pasaron.</p>
 <p>Todo lo de una familia: qué se le cobró, qué pagó y qué debe. «Agregar cargo» es para torneos, viajes o una
 inscripción. Un administrador puede usar «Cancelar cargo», siempre con motivo.</p>
 <h3>Descuentos</h3>
-<p>Con varios hermanos activos, paga completo el de la cuota más alta y los demás tienen descuento. Si alguien tiene
+<p>Con varios hermanos activos, paga completo el mayor y los demás tienen descuento. Si alguien tiene
 beca y descuento por hermanos, se aplica solo el mayor.</p>
 <h3>Becas y saldos iniciales</h3>
 <p>Solo administradores. «Becas»: porcentaje, motivo y meses. «Saldos iniciales»: lo que cada jugador ya había pagado
@@ -224,13 +239,12 @@ renglón.</li>
 """),
     Tema("ajustes", "Ajustes", _SOLO_ADMIN + """
 <ul>
-<li>«General»: datos del club, día de vencimiento, días de aviso y logos.</li>
-<li>«Categorías»: el tabulador de cuotas. Cambiar una cuota no altera lo ya cobrado.</li>
-<li>«Grupos»: una categoría puede tener varios (2015 A, 2015 B), cada uno con su entrenador y horario. La cuota
-es la de la categoría.</li>
+<li>«General»: datos del club, enlace del grupo de WhatsApp, día de vencimiento, días de aviso y logos.</li>
+<li>«Categorías»: qué años de nacimiento van en cada una.</li>
+<li>«Grupos»: una categoría puede tener varios (2015 A, 2015 B), cada uno con su entrenador y horario.</li>
 <li>«Recargos»: días y cantidades por pago tardío, y desde qué mes se cobran.</li>
 <li>«Hermanos»: el descuento según cuántos hijos activos tiene el tutor.</li>
-<li>«Conceptos»: inscripción, uniformes, torneos y sus precios.</li>
+<li>«Conceptos»: la <b>mensualidad</b> (una sola para todos; cambiarla no altera lo ya generado), inscripción, uniformes, torneos y sus precios.</li>
 <li>«Documentos»: los papeles que se le piden a cada jugador.</li>
 <li>«Usuarios»: una cuenta por persona. El recibo y el corte dicen quién cobró.</li>
 <li>«Respaldos»: copias de los datos y la USB del club.</li>

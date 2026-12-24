@@ -1,8 +1,8 @@
 """Cargos: lo que debe cada jugador (mensualidades, inscripción, uniformes y otros), becas y saldos iniciales.
 
 Reglas de descuento (se guardan en el cargo al generarlo, así cambiar la tabla no altera lo ya cobrado):
-- Hermanos: con N hermanos activos se aplica el % de la tabla del 2.º hijo en adelante; el de cuota más
-  alta paga completo (empate: el mayor de edad).
+- Hermanos: con N hermanos activos se aplica el % de la tabla del 2.º hijo en adelante; el mayor de
+  edad paga completo (la mensualidad es la misma para todos).
 - Beca: porcentaje por jugador, con vigencia por meses.
 - Beca + hermanos: se aplica solo el mayor, nunca se suman.
 Solo se aplican descuentos a los conceptos marcados con «Se le aplican becas y descuento por hermanos».
@@ -165,7 +165,7 @@ class Descuento:
 def _elegibles(con: sqlite3.Connection, hasta_alta: str) -> list[sqlite3.Row]:
     """Jugadores activos dados de alta a más tardar en ese periodo ('AAAA-MM' o 'AAAA')."""
     return con.execute(
-        "SELECT j.id, j.numero, j.nombre, j.tutor_id, j.fecha_nac, c.nombre AS categoria, c.cuota, c.orden,"
+        "SELECT j.id, j.numero, j.nombre, j.tutor_id, j.fecha_nac, c.nombre AS categoria, c.orden,"
         " t.nombre AS tutor FROM jugadores j JOIN categorias c ON c.id=j.categoria_id"
         " JOIN tutores t ON t.id=j.tutor_id"
         " WHERE j.estatus='activo' AND substr(j.fecha_alta, 1, ?) <= ? ORDER BY c.orden, j.nombre COLLATE NOCASE",
@@ -186,8 +186,8 @@ def calcular_descuentos(con: sqlite3.Connection, filas: list[sqlite3.Row], mes: 
     for hijos in familias.values():
         n = len(hijos)
         pct_hermanos = descuento_por_hermanos(tabla, n) if n >= 2 else 0
-        # Paga completo el de cuota más alta; si empatan, el mayor de edad.
-        completo = min(hijos, key=lambda f: (-f["cuota"], f["fecha_nac"], f["id"]))["id"]
+        # La mensualidad es la misma para todos: paga completo el mayor de edad.
+        completo = min(hijos, key=lambda f: (f["fecha_nac"], f["id"]))["id"]
         for f in hijos:
             hermanos = 0 if f["id"] == completo else pct_hermanos
             beca = becas.get(f["id"])
@@ -234,8 +234,18 @@ def concepto_de_tipo(con: sqlite3.Connection, tipo: str) -> Concepto:
     return Concepto(f["id"], f["nombre"], f["tipo"], f["precio"], bool(f["aplica_descuentos"]), bool(f["activo"]))
 
 
+SIN_MENSUALIDAD = "La mensualidad no tiene precio. Un administrador lo pone en Ajustes → Conceptos."
+
+
+def falta_mensualidad(con: sqlite3.Connection) -> bool:
+    """Todavía no se escribe de cuánto es la mensualidad del club: no se puede generar."""
+    return concepto_de_tipo(con, "mensualidad").precio <= 0
+
+
 def proponer(con: sqlite3.Connection, tipo: str, periodo: str) -> list[Propuesta]:
-    """Lo que se cobraría a cada jugador activo por la mensualidad de un mes o la inscripción de un año."""
+    """Lo que se cobraría a cada jugador activo por la mensualidad de un mes o la inscripción de un año.
+
+    Sin mensualidad escrita, la lista sale vacía (el inicio la consulta siempre); `generar` sí lo avisa."""
     concepto = concepto_de_tipo(con, tipo)
     assert concepto.id is not None
     if tipo == "mensualidad":
@@ -260,7 +270,7 @@ def proponer(con: sqlite3.Connection, tipo: str, periodo: str) -> list[Propuesta
     descuentos = calcular_descuentos(con, filas, mes) if concepto.aplica_descuentos else {}
     propuestas = []
     for f in filas:
-        importe = f["cuota"] if tipo == "mensualidad" else concepto.precio
+        importe = concepto.precio
         if importe <= 0:
             continue
         d = descuentos.get(f["id"], Descuento(0, None))
@@ -288,6 +298,8 @@ def generar(con: sqlite3.Connection, por: Sesion | None, tipo: str, periodo: str
         raise ErrorUsuario(f"Solo se pueden generar mensualidades hasta {periodo_texto(siguiente)}.")
     if tipo == "inscripcion" and periodo > str(hoy().year + 1):
         raise ErrorUsuario(f"Solo se pueden generar inscripciones hasta {hoy().year + 1}.")
+    if tipo == "mensualidad" and falta_mensualidad(con):
+        raise ErrorUsuario(SIN_MENSUALIDAD)
     with transaccion(con):
         nuevas = [p for p in proponer(con, tipo, periodo) if not p.existente]
         for p in nuevas:

@@ -118,12 +118,13 @@ class PestanaGenerar(QWidget):
             self.info.setText(str(e))
         else:
             nuevas = [p for p in props if not p.existente]
+            sin_precio = self.tipo.currentData() == "mensualidad" and cg.falta_mensualidad(self.con)
             texto = f"{len(nuevas)} por generar · {formato(sum(p.neto for p in nuevas))}"
             if len(props) > len(nuevas):
                 texto += f" · {len(props) - len(nuevas)} ya generados"
             if self.tipo.currentData() == "mensualidad" and periodo:
                 texto += f" · vence el {fecha_larga(cg.vencimiento_de(self.con, periodo))}"
-            self.info.setText(texto)
+            self.info.setText(cg.SIN_MENSUALIDAD if sin_precio else texto)
         nuevas_n = sum(1 for p in props if not p.existente)
         self.generar.setText(f"Generar {nuevas_n} cargo" + ("" if nuevas_n == 1 else "s"))
         self.generar.setEnabled(nuevas_n > 0)

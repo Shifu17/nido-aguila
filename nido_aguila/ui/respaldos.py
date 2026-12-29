@@ -16,7 +16,7 @@ from nido_aguila.servicios import actualizador, respaldo
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.tiempo import fecha_corta
 from nido_aguila.servicios.usuarios import Sesion
-from nido_aguila.ui.comun import (ajustar_columnas, aviso, barra, boton, caja_pestana, celda, confirmar,
+from nido_aguila.ui.comun import (ajustar_columnas, segun_seleccion, aviso, barra, boton, caja_pestana, celda, confirmar,
                                   dato_seleccionado, encabezado, error, etiqueta, tabla)
 from nido_aguila.ui.documentos import abrir_archivo
 
@@ -91,6 +91,7 @@ class PestanaRespaldos(QWidget):
         self.tabla.poner_vacio("Todavía no hay respaldos.", "Se crean solos al abrir y al cerrar el programa.",
                                "Respaldar ahora", self._ahora, "hard-drive")
         caja.addWidget(self.tabla, 1)
+        self._revisar = segun_seleccion(self.tabla, restaurar)
 
         caja.addWidget(etiqueta("Versión del programa", "titulo2"))
         self.version = etiqueta(f"Nido Águila {__version__}. Al abrir, el programa busca en internet si hay "
@@ -115,6 +116,7 @@ class PestanaRespaldos(QWidget):
             self.tabla.setItem(i, 2, celda(_tamano(r.tamano), True))
             self.tabla.setItem(i, 3, celda(r.ruta.name))
         ajustar_columnas(self.tabla)
+        self._revisar()
         conectada = respaldo.usb_conectada(self.con)
         ultima = respaldo.ultima_copia_usb(self.con)
         if not respaldo.usb_configurada(self.con):

@@ -1,6 +1,8 @@
 # Guía rápida — Nido Águila
 
-Para el personal del club. Cada sección es lo que se hace en el día a día. Dentro del programa, el botón **Ayuda** (o la tecla **F1**) explica paso a paso la pantalla en la que estás.
+Para el personal del club. Cada sección es lo que se hace en el día a día. Dentro del programa, el botón **Ayuda de esta pantalla** (abajo en la barra lateral, o la tecla **F1**) explica paso a paso la pantalla en la que estás.
+
+El menú tiene tres grupos: **Día a día** (Inicio, Cobrar, Jugadores, Avisos por WhatsApp), **Administración** (Mensualidades, Uniformes, Utilería, Documentos, Reportes) y **Sistema** (Carga masiva, Respaldos y Ajustes; solo administradores). En las tablas, un clic en el encabezado ordena la lista; los botones que trabajan sobre un renglón se activan al elegirlo.
 
 ## 1. Instalar
 
@@ -16,7 +18,7 @@ No pide permisos de administrador. Los datos del club se guardan aparte (`%LOCAL
 - Si el club ya tenía datos en otra computadora, en esa misma pantalla pulsa **«¿Ya tenías datos? Restaurar un respaldo»** y elige el respaldo (en la USB: carpeta `NidoAguila respaldos`).
 - En **Ajustes** el administrador captura los datos del club, el logo, las categorías, la mensualidad (una sola para todos, en **Ajustes → Conceptos**), el enlace del grupo de WhatsApp, el descuento por hermanos, los conceptos de cobro (inscripción, uniformes con su precio…) y los usuarios de quienes cobran.
 - Para registrar a todos los jugadores de una vez: **Carga masiva**. Descarga la plantilla de Excel, llena un renglón por jugador con los datos de su tutor (también RFC, domicilio y ficha médica, opcionales), súbela y revisa antes de guardar. La ficha médica solo se carga si el tutor ya firmó el aviso de privacidad. Borra el archivo al terminar: lleva datos de salud de menores.
-- En **Ajustes → Respaldos** conecta la USB del club y pulsa **Elegir USB…**.
+- En **Respaldos** (grupo Sistema) conecta la USB del club y pulsa **Elegir USB…**.
 
 ## 3. Cada mes
 
@@ -54,11 +56,11 @@ Un recibo equivocado no se borra: un administrador lo **cancela con motivo** en 
 - El programa **se respalda solo** al abrirlo y al cerrarlo (se guardan 30 días).
 - Si la **USB del club** está conectada, el respaldo se copia ahí también. Conéctala por lo menos una vez a la semana: el inicio avisa si pasan 7 días sin copiar.
 - **Guarda la USB en un lugar seguro**: lleva datos personales y médicos de los jugadores.
-- Para regresar a un respaldo: **Ajustes → Respaldos → Restaurar…** (antes guarda cómo estaban los datos, por si hay que deshacerlo).
+- Para regresar a un respaldo: **Respaldos → Restaurar…** (antes guarda cómo estaban los datos, por si hay que deshacerlo).
 
 ## 8. Actualizaciones
 
-El programa se actualiza solo, sin preguntar: **al abrirlo** busca si hay una versión nueva, la descarga, hace un respaldo, la instala y se vuelve a abrir solo, antes del inicio de sesión. Si hay prisa, **Entrar sin esperar** deja entrar de una vez y la instala al cerrar el programa. Sin internet, abre normal. También, en **Ajustes → Respaldos → Buscar actualizaciones** se instala en ese momento.
+El programa se actualiza solo, sin preguntar: **al abrirlo** busca si hay una versión nueva, la descarga, hace un respaldo, la instala y se vuelve a abrir solo, antes del inicio de sesión. Si hay prisa, **Entrar sin esperar** deja entrar de una vez y la instala al cerrar el programa. Sin internet, abre normal. También, en **Respaldos → Buscar actualizaciones** se instala en ese momento.
 
 ## 9. Si algo pasa
 

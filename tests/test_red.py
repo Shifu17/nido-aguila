@@ -459,3 +459,137 @@ def test_carga_masiva_desde_la_segunda_pc(con, vinculo, admin, tmp_path, monkeyp
     assert len(hecha.con_estado(carga.NUEVO)) == 1
     assert [f[0] for f in con.execute("SELECT nombre FROM jugadores")] == ["Pedro Ruiz"]
     assert any(r.tipo == "manual" for r in respaldo.listar(con))   # el respaldo de antes, en la principal
+
+
+# --- pantallas de la parte 3 --------------------------------------------------------------------------------------
+
+def celda_vacia():
+    from PySide6.QtWidgets import QTableWidgetItem
+    return QTableWidgetItem("")
+
+
+@pytest.fixture
+def qapp():
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    return app
+
+
+@pytest.fixture
+def sin_atender(monkeypatch):
+    """`atender` en pruebas: solo en esta PC y en un puerto libre; se apaga al terminar."""
+    from nido_aguila.red import atender
+    original = atender.iniciar
+    monkeypatch.setattr(atender, "_servidor", None)
+    monkeypatch.setattr(atender, "iniciar", lambda ruta, host="", puerto=0: original(ruta, "127.0.0.1", 0))
+    yield atender
+    atender.detener()
+
+
+def test_pestana_computadoras_en_la_principal(con, admin, qapp, sin_atender, tmp_path, monkeypatch):
+    import re
+
+    import nido_aguila.ui.red as ui_red
+    from nido_aguila.servicios import ajustes, equipos
+    monkeypatch.setenv("NIDO_CARPETA", str(tmp_path / "segunda"))
+    monkeypatch.setattr(ui_red, "confirmar", lambda _p, _t: True)
+    fallas: list[str] = []
+    monkeypatch.setattr(ui_red, "error", lambda _p, t: fallas.append(t))
+    p = ui_red.PestanaComputadoras(con, admin)
+    assert not p.permitir.isChecked() and not p.generar.isEnabled()
+    assert p.tabla.rowCount() == 0 and not p.desvincular.isEnabled()
+    p.permitir.setChecked(True)                              # la enciende y lo recuerda para la próxima vez
+    servidor = sin_atender.activo()
+    assert servidor is not None and ajustes.leer_atender(con) and p.generar.isEnabled()
+    assert "Huella" in p.estado.text()
+    p.generar.click()
+    assert re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}", p.codigo.text()) and "antes de las" in p.vence.text()
+    cliente.emparejar(f"127.0.0.1:{servidor.puerto}", p.codigo.text(), "Caja 2")
+    p._mostrar_codigo()                                      # el reloj de la pestaña: el código ya se usó
+    assert p.codigo.text() == "" and p.tabla.rowCount() == 1 and (p.tabla.item(0, 0) or celda_vacia()).text() == "Caja 2"
+    p.tabla.selectRow(0)
+    assert p.desvincular.isEnabled()
+    p.desvincular.click()
+    assert not equipos.listar_equipos(con)[0].activo and (p.tabla.item(0, 3) or celda_vacia()).text() == "Desvinculada"
+    assert not p.desvincular.isEnabled()                     # ya no se puede desvincular otra vez
+    p.permitir.setChecked(False)
+    assert sin_atender.activo() is None and not ajustes.leer_atender(con) and fallas == []
+
+
+def test_pestana_computadoras_en_la_segunda_pc(vinculo, admin, qapp, monkeypatch):
+    import nido_aguila.ui.red as ui_red
+    monkeypatch.setattr(ui_red, "confirmar", lambda _p, _t: True)
+    monkeypatch.setattr(ui_red, "aviso", lambda _p, _t: None)
+    monkeypatch.setattr(ui_red, "pedir_direccion", lambda _p, _a: f"localhost:{vinculo.puerto}")
+    remota = _remota(vinculo)
+    sesion = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    p = ui_red.PestanaComputadoras(remota, sesion)
+    assert "127.0.0.1" in p.donde.text() and "Caja 2" in p.donde.text()
+    p._cambiar_direccion()                                  # la principal cambió de dirección: misma huella
+    assert cliente.leer_vinculo() == remota.vinculo and remota.vinculo.host == "localhost"
+    assert jugadores.buscar_jugadores(remota) == []
+    p._desconectar()
+    assert cliente.leer_vinculo() is None
+
+
+def test_la_entrada_de_la_segunda_pc_no_necesita_sesion(vinculo, admin, qapp):
+    from nido_aguila.ui.login import DialogoLogin
+    d = DialogoLogin(_remota(vinculo))                      # nombre del club y logos, antes de entrar
+    d.usuario.setText("oscar")
+    d.clave.setText("secreta1")
+    d._entrar()
+    assert d.sesion == admin
+
+
+def test_la_segunda_pc_avisa_sin_conexion_y_regresa_a_la_entrada(con, servidor, vinculo, admin, familia, qapp,
+                                                                monkeypatch):
+    import nido_aguila.ui.comun as comun
+    from nido_aguila.ui.ventana_principal import VentanaPrincipal
+    monkeypatch.setattr(comun.QMessageBox, "warning", lambda *a, **k: None)
+    remota = _remota(vinculo)
+    v = VentanaPrincipal(remota, usuarios.iniciar_sesion(remota, "oscar", "secreta1"))
+    v.show()
+    assert v.vigila is not None and v.sin_conexion.isHidden()
+    v.vigila.cambio.emit(False)
+    qapp.processEvents()
+    assert not v.sin_conexion.isHidden() and remota.sin_conexion          # no se reintenta en vano
+    v.vigila.cambio.emit(True)
+    qapp.processEvents()
+    assert v.sin_conexion.isHidden() and not remota.sin_conexion
+    servidor.cerrar_sesiones()                                  # por ejemplo, restauraron un respaldo allá
+    with pytest.raises(ErrorSesion):
+        jugadores.buscar_jugadores(remota)
+    qapp.processEvents()
+    assert v.cerrar_sesion_pedido and not v.isVisible()          # de vuelta a la entrada
+
+
+def test_al_abrir_por_primera_vez_pregunta_como_se_usa(tmp_path, monkeypatch, qapp):
+    import nido_aguila.main as main
+    monkeypatch.setenv("NIDO_CARPETA", str(tmp_path / "nueva"))
+    monkeypatch.delenv("NIDO_PRINCIPAL", raising=False)
+    preguntas: list[int] = []
+    monkeypatch.setattr(main.DialogoPrimeraVez, "exec", lambda self: preguntas.append(1) or 1)
+    assert main._como_se_usa() is None and preguntas == [1]        # «Esta es la computadora principal»
+    monkeypatch.setattr(main.DialogoPrimeraVez, "exec", lambda self: 0)
+    assert main._como_se_usa() is False                            # cerró sin elegir
+    v = Vinculo("192.168.1.20", 47615, "a" * 64, "s", "Caja 2")
+    cliente.guardar_vinculo(v)
+    assert main._como_se_usa() == v                                # ya conectada: no pregunta
+
+
+def test_si_no_esta_la_principal_ofrece_otra_direccion(servidor, vinculo, admin, qapp, monkeypatch):
+    import nido_aguila.main as main
+    monkeypatch.setattr(cliente.time, "sleep", lambda _s: None)
+    remota = ConexionRemota.conectar(Vinculo("127.0.0.1", 9, vinculo.huella, vinculo.secreto), limite=1)
+    vistos: list[str] = []
+
+    def sin_principal(self) -> int:
+        vistos.append(self.windowTitle())
+        self.eleccion = main.DialogoSinPrincipal.DIRECCION
+        return 1
+    monkeypatch.setattr(main.DialogoSinPrincipal, "exec", sin_principal)
+    monkeypatch.setattr(main, "pedir_direccion", lambda _p, _a: f"127.0.0.1:{servidor.puerto}")
+    monkeypatch.setattr(main, "pedir_sesion", lambda con: usuarios.iniciar_sesion(con, "oscar", "secreta1"))
+    assert main._entrar_a_la_principal(remota) == admin and len(vistos) == 1
+    assert remota.vinculo.puerto == servidor.puerto

@@ -61,6 +61,12 @@ def _valores(con: sqlite3.Connection) -> dict[str, str]:
 
 
 @remota
+def nombre_club(con: sqlite3.Connection) -> str:
+    """Para la pantalla de entrada (en la segunda PC se pide antes de iniciar sesión: nada más que el nombre)."""
+    return leer_general(con).club_nombre
+
+
+@remota
 def leer_general(con: sqlite3.Connection) -> General:
     v = _valores(con)
     return General(v.get("club_nombre", "Club"), int(v.get("dia_vencimiento", "10")),
@@ -223,6 +229,20 @@ def _anotar_logo(con: sqlite3.Connection, por: Sesion, nombre: str, segundo: boo
     with transaccion(con):
         _poner(con, clave, nombre)
         registrar(con, por, f"cambio de {LOGOS[clave][1]}")
+
+
+# --- Dos computadoras (solo en la principal: sin @remota) ------------------------------
+
+def leer_atender(con: sqlite3.Connection) -> bool:
+    """Si esta computadora (la principal) deja que otra del club trabaje con sus datos."""
+    return _valores(con).get("atender_otra_pc") == "1"
+
+
+def guardar_atender(con: sqlite3.Connection, por: Sesion | None, activo: bool) -> None:
+    sesion = requiere_admin(por)
+    with transaccion(con):
+        _poner(con, "atender_otra_pc", "1" if activo else "0")
+        registrar(con, sesion, "otra computadora " + ("permitida" if activo else "ya no permitida"))
 
 
 # --- Categorías ----------------------------------------------------------------------

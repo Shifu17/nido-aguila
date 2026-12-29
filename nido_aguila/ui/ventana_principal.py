@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLineEdit, QMa
 from nido_aguila import __version__
 from nido_aguila.paleta import AMARILLO, MARINO, MENU_GRUPO, MENU_TEXTO
 from nido_aguila.recursos import ruta
+from nido_aguila.red import atender
+from nido_aguila.red.cliente import ConexionRemota
 from nido_aguila.red.remota import es_remota
 from nido_aguila.servicios import ajustes, respaldo, usuarios
 from nido_aguila.servicios.usuarios import Sesion
@@ -27,6 +29,7 @@ from nido_aguila.ui.expedientes import PaginaDocumentos
 from nido_aguila.ui.inicio import PaginaInicio
 from nido_aguila.ui.jugadores import PaginaJugadores
 from nido_aguila.ui.login import mostrar_codigo
+from nido_aguila.ui.red import VigilaConexion
 from nido_aguila.ui.reportes import PaginaReportes
 from nido_aguila.ui.respaldos import PaginaRespaldos
 from nido_aguila.ui.uniformes import PaginaUniformes
@@ -112,6 +115,13 @@ class VentanaPrincipal(QMainWindow):
             self._seccion(menu, "ajustes", "Ajustes", self.ajustes, "settings")
         menu.addStretch()
 
+        # En la segunda PC: aviso si se pierde la conexión con la principal (en la barra: no mueve la pantalla).
+        self.sin_conexion = etiqueta("Sin conexión con la principal", "avisoSinConexion")
+        self.sin_conexion.setToolTip("Revisa que la computadora principal esté prendida y con Nido Águila abierto. "
+                                     "Nada se guarda hasta que vuelva la conexión.")
+        self.sin_conexion.hide()
+        menu.addWidget(self.sin_conexion)
+        menu.addSpacing(8)
         self.ayuda: DialogoAyuda | None = None
         ayuda = boton("Ayuda de esta pantalla", "botonAyuda")
         ayuda.setIcon(icono("circle-help", AMARILLO))
@@ -136,6 +146,13 @@ class VentanaPrincipal(QMainWindow):
         self.reloj_usb.timeout.connect(self._copiar_a_usb)
         if not es_remota(con):
             self.reloj_usb.start(2 * 60 * 1000)
+        self.vigila: VigilaConexion | None = None
+        self._sesion_perdida_avisada = False
+        if isinstance(con, ConexionRemota):
+            con.al_perder_sesion = self._sesion_perdida
+            self.vigila = VigilaConexion(con, self)
+            self.vigila.cambio.connect(lambda hay: self.sin_conexion.setVisible(not hay))
+            self.vigila.iniciar()
 
     def _grupo_menu(self, menu: QVBoxLayout, texto: str) -> None:
         if self.botones:
@@ -304,7 +321,22 @@ class VentanaPrincipal(QMainWindow):
                            "Tu código de recuperación nuevo")
 
     def _despues_de_restaurar(self) -> None:
-        """Los datos cambiaron por completo (otros usuarios, otros cobros): se vuelve al login."""
+        """Los datos cambiaron por completo (otros usuarios, otros cobros): se vuelve al login, aquí y en la otra
+        computadora."""
+        servidor = atender.activo()
+        if servidor is not None:
+            servidor.cerrar_sesiones()
+        self.cerrar_sesion_pedido = True
+        self.close()
+
+    def _sesion_perdida(self) -> None:
+        """En la segunda PC: la principal ya no reconoce la sesión (se reinició, venció o desvincularon esta PC).
+        El mensaje lo muestra la pantalla que lo pidió; aquí solo se regresa a la entrada."""
+        if not self._sesion_perdida_avisada:
+            self._sesion_perdida_avisada = True
+            QTimer.singleShot(0, self._cerrar_por_sesion)
+
+    def _cerrar_por_sesion(self) -> None:
         self.cerrar_sesion_pedido = True
         self.close()
 

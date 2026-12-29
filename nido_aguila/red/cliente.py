@@ -13,7 +13,8 @@ import socket
 import sqlite3
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -142,16 +143,41 @@ def emparejar(direccion: str, codigo: str, nombre: str | None = None, limite: fl
     return v
 
 
+def responde(vinculo: Vinculo, limite: float = 4) -> bool:
+    """Si la principal contesta (para el aviso de conexión perdida). No usa la sesión ni cambia nada."""
+    cuerpo = json.dumps({"funcion": "usuarios.hay_usuarios", "args": codificar(()), "kwargs": codificar({}),
+                         "token": None, "op": uuid.uuid4().hex}).encode("utf-8")
+    try:
+        c, huella = _conectar(vinculo.host, vinculo.puerto, limite)
+        try:
+            if not secrets.compare_digest(huella, vinculo.huella):
+                return False
+            return "ok" in _post(c, RUTA_LLAMAR, cuerpo, {"X-Nido-Equipo": vinculo.secreto})
+        finally:
+            c.close()
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+
+
 class ConexionRemota(Remota):
     vinculo: Vinculo
     limite: float
     token: str | None
+    sin_conexion: bool                                 # lo pone el aviso de conexión: no se reintenta en vano
+    al_perder_sesion: Callable[[], None] | None        # la pantalla regresa a la entrada
 
     @classmethod
-    def conectar(cls, vinculo: Vinculo, limite: float = 20) -> ConexionRemota:
+    def conectar(cls, vinculo: Vinculo, limite: float = 15) -> ConexionRemota:
         con = sqlite3.connect(":memory:", factory=cls, check_same_thread=False)
         con.vinculo, con.limite, con.token, con.archivos = vinculo, limite, None, {}
+        con.sin_conexion, con.al_perder_sesion = False, None
         return con
+
+    def cambiar_direccion(self, direccion: str) -> None:
+        """La principal cambió de dirección (el módem le dio otra): se sigue revisando la misma huella."""
+        host, puerto = separar_direccion(direccion)
+        self.vinculo = replace(self.vinculo, host=host, puerto=puerto)
+        guardar_vinculo(self.vinculo)
 
     @property
     def host(self) -> str:
@@ -171,12 +197,13 @@ class ConexionRemota(Remota):
         cuerpo = json.dumps({"funcion": nombre, "args": codificar(args), "kwargs": codificar(kwargs),
                              "token": self.token, "op": uuid.uuid4().hex}, ensure_ascii=False).encode("utf-8")
         respuesta: dict[str, Any] = {}
-        for intento in range(INTENTOS):
+        intentos = 1 if self.sin_conexion else INTENTOS
+        for intento in range(intentos):
             try:
-                respuesta = self._enviar(cuerpo)
+                respuesta = self._enviar(cuerpo, 4 if self.sin_conexion else self.limite)
                 break
             except (OSError, http.client.HTTPException, ValueError):
-                if intento == INTENTOS - 1:
+                if intento == intentos - 1:
                     raise ErrorConexion(SIN_CONEXION) from None
                 time.sleep(0.5 * (intento + 1))
         if isinstance(respuesta.get("ahora"), str):
@@ -186,15 +213,17 @@ class ConexionRemota(Remota):
                 pass
         if "error" in respuesta:
             e = _error(respuesta)
-            if isinstance(e, ErrorSesion):
+            if isinstance(e, (ErrorSesion, ErrorEquipo)) and nombre != SALIR:
                 self.token = None
+                if self.al_perder_sesion is not None:
+                    self.al_perder_sesion()
             raise e
         if "token" in respuesta:
             self.token = str(respuesta["token"])
         return decodificar(respuesta.get("ok"))
 
-    def _enviar(self, cuerpo: bytes) -> dict[str, Any]:
-        c, huella = _conectar(self.vinculo.host, self.vinculo.puerto, self.limite)
+    def _enviar(self, cuerpo: bytes, limite: float) -> dict[str, Any]:
+        c, huella = _conectar(self.vinculo.host, self.vinculo.puerto, limite)
         try:
             if not secrets.compare_digest(huella, self.vinculo.huella):
                 raise ErrorEquipo(OTRA_PC)

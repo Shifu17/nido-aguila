@@ -58,7 +58,7 @@ class _Base(QDialog):
 
 class DialogoLogin(_Base):
     def __init__(self, con: sqlite3.Connection) -> None:
-        super().__init__(con, ajustes.leer_general(con).club_nombre, "Inicia sesión para continuar")
+        super().__init__(con, ajustes.nombre_club(con), "Inicia sesión para continuar")
         self.usuario = QLineEdit()
         self.usuario.setPlaceholderText("usuario")
         self.clave = self._clave()

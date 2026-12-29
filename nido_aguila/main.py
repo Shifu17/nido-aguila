@@ -10,15 +10,17 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from nido_aguila import __version__
 from nido_aguila.datos.conexion import ErrorBase, abrir, ruta_base, transaccion
-from nido_aguila.red.cliente import ConexionRemota, emparejar, leer_vinculo, separar_direccion
+from nido_aguila.red import atender
+from nido_aguila.red.cliente import (ConexionRemota, ErrorEquipo, Vinculo, emparejar, leer_vinculo,
+                                      separar_direccion)
 from nido_aguila.red.remota import es_remota
-from nido_aguila.red.servidor import Servidor
 from nido_aguila.recursos import ruta
 from nido_aguila.ui.estilos import QSS
-from nido_aguila.servicios import actualizador, documentos, respaldo
+from nido_aguila.servicios import actualizador, ajustes, documentos, respaldo, usuarios
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.ui.login import pedir_sesion
+from nido_aguila.ui.red import DialogoConectar, DialogoPrimeraVez, DialogoSinPrincipal, pedir_direccion
 from nido_aguila.ui.respaldos import buscar_al_abrir
 from nido_aguila.ui.ventana_principal import VentanaPrincipal
 
@@ -40,9 +42,11 @@ def main() -> int:
     app.setApplicationName("Nido Águila")
     app.setWindowIcon(QIcon(ruta("icono.png")))
     app.setStyleSheet(QSS)
-    principal = os.environ.get("NIDO_PRINCIPAL", "").strip()
-    if principal:
-        return _segunda_pc(app, principal)
+    vinculo = _como_se_usa()
+    if vinculo is False:
+        return 0
+    if isinstance(vinculo, Vinculo):
+        return _segunda_pc(app, vinculo)
     try:
         con = abrir()
     except ErrorBase as e:
@@ -53,7 +57,7 @@ def main() -> int:
         con.close()                 # se instala la versión nueva y el programa se reabre solo
         return 0
     _respaldo(con)
-    servidor = _atender_segunda_pc()
+    _atender_segunda_pc(con)
     try:
         # Al cerrar sesión se vuelve al login; al cerrar la ventana se sale del programa.
         while True:
@@ -66,44 +70,59 @@ def main() -> int:
             if not ventana.cerrar_sesion_pedido:
                 return 0
     finally:
-        if servidor is not None:
-            servidor.detener()
+        atender.detener()
         _respaldo(con, al_cerrar=True)
         if actualizar:
             instalar_pendiente(con, abrir_despues=False)
         con.close()
 
 
-def _atender_segunda_pc() -> Servidor | None:
-    """Etapa 11, prueba de concepto: con NIDO_SERVIDOR=1 esta PC (la principal) atiende a la segunda.
+def _como_se_usa() -> Vinculo | bool | None:
+    """Vinculo: esta es la segunda PC. None: es la principal. False: cerraron sin elegir.
 
-    NIDO_SERVIDOR=127.0.0.1 atiende solo a esta misma PC (pruebas, sin abrir la red)."""
-    valor = os.environ.get("NIDO_SERVIDOR", "").strip()
-    if not valor:
-        return None
-    try:
-        return Servidor(ruta_base(), host="127.0.0.1" if valor == "127.0.0.1" else "0.0.0.0").iniciar()
-    except OSError as e:
-        QMessageBox.warning(None, "Nido Águila", f"No se pudo atender a la segunda computadora: {e}")
-        return None
-
-
-def _segunda_pc(app: QApplication, principal: str) -> int:
-    """Etapa 11: con NIDO_PRINCIPAL los datos son los de la principal con la que se emparejó esta PC.
-
-    Aquí no hay base ni respaldos: eso pasa en la principal. Para emparejarla: NIDO_PRINCIPAL=<ip>[:puerto] y
-    NIDO_CODIGO=<el código que muestra la principal> (las pantallas para hacerlo son la parte 3)."""
+    La primera vez que se abre (sin datos ni vínculo) pregunta si esta es la principal o se conecta a ella.
+    NIDO_PRINCIPAL=<ip>[:puerto] (y NIDO_CODIGO=<código> para emparejar) la usa como segunda PC sin preguntar."""
+    principal = os.environ.get("NIDO_PRINCIPAL", "").strip()
     vinculo = leer_vinculo()
-    codigo = os.environ.get("NIDO_CODIGO", "").strip()
+    if principal:
+        codigo = os.environ.get("NIDO_CODIGO", "").strip()
+        try:
+            if codigo and (vinculo is None or (vinculo.host, vinculo.puerto) != separar_direccion(principal)):
+                vinculo = emparejar(principal, codigo)
+        except ErrorUsuario as e:
+            QMessageBox.warning(None, "Nido Águila", str(e))
+            return False
+        if vinculo is None:
+            QMessageBox.warning(None, "Nido Águila", "Esta computadora todavía no está conectada con la principal.")
+            return False
+        return vinculo
+    if vinculo is not None:
+        return vinculo
+    if ruta_base().exists():
+        return None
+    eleccion = DialogoPrimeraVez()
+    if not eleccion.exec():
+        return False
+    return eleccion.vinculo
+
+
+def _atender_segunda_pc(con: sqlite3.Connection) -> None:
+    """Si un administrador lo permitió en «Ajustes» → «Computadoras», esta PC (la principal) atiende a la otra.
+
+    NIDO_SERVIDOR=1 lo enciende sin el ajuste; NIDO_SERVIDOR=127.0.0.1 atiende solo a esta misma PC (pruebas)."""
+    valor = os.environ.get("NIDO_SERVIDOR", "").strip()
+    if not valor and not ajustes.leer_atender(con):
+        return
     try:
-        if codigo and (vinculo is None or (vinculo.host, vinculo.puerto) != separar_direccion(principal)):
-            vinculo = emparejar(principal, codigo)
-    except ErrorUsuario as e:
-        QMessageBox.warning(None, "Nido Águila", str(e))
-        return 1
-    if vinculo is None:
-        QMessageBox.warning(None, "Nido Águila", "Esta computadora todavía no está emparejada con la principal.")
-        return 1
+        atender.iniciar(ruta_base(), host="127.0.0.1" if valor == "127.0.0.1" else "0.0.0.0")
+    except OSError as e:
+        QMessageBox.warning(None, "Nido Águila", f"La otra computadora no podrá conectarse: no se pudo abrir la "
+                                                 f"conexión ({e}). Cierra cualquier otra copia de Nido Águila y vuelve "
+                                                 "a abrirlo.")
+
+
+def _segunda_pc(app: QApplication, vinculo: Vinculo) -> int:
+    """Segunda PC: los datos son los de la principal. Aquí no hay base ni respaldos: eso pasa en la principal."""
     documentos.vaciar_temporal()
     con = ConexionRemota.conectar(vinculo)
     # Las dos PC deben tener la misma versión: la segunda también se actualiza sola al abrir.
@@ -113,11 +132,11 @@ def _segunda_pc(app: QApplication, principal: str) -> int:
         return 0
     try:
         while True:
-            sesion = pedir_sesion(con)
+            sesion = _entrar_a_la_principal(con)
             if sesion is None:
                 return 0
             ventana = VentanaPrincipal(con, sesion)
-            ventana.setWindowTitle(f"{ventana.windowTitle()} — conectada a la PC principal ({vinculo.host})")
+            ventana.setWindowTitle(f"{ventana.windowTitle()} — conectada a la computadora principal")
             ventana.showMaximized()
             app.exec()
             con.salir()
@@ -128,6 +147,37 @@ def _segunda_pc(app: QApplication, principal: str) -> int:
             instalar_pendiente(con, abrir_despues=False)
         con.close()
         documentos.vaciar_temporal()
+
+
+def _entrar_a_la_principal(con: ConexionRemota) -> usuarios.Sesion | None:
+    """El login, con lo que puede pasar en la red: principal apagada, otra dirección o esta PC desvinculada."""
+    while True:
+        try:
+            if not usuarios.hay_usuarios(con):
+                QMessageBox.warning(None, "Nido Águila", "La computadora principal todavía no tiene usuarios. Crea "
+                                                         "allá el primer administrador.")
+                return None
+            return pedir_sesion(con)
+        except ErrorEquipo as e:
+            QMessageBox.warning(None, "Nido Águila", str(e))
+            eleccion = DialogoSinPrincipal.EMPAREJAR
+        except ErrorUsuario as e:
+            dialogo = DialogoSinPrincipal(str(e), con.vinculo.host)
+            if not dialogo.exec():
+                return None
+            eleccion = dialogo.eleccion
+        if eleccion == DialogoSinPrincipal.DIRECCION:
+            nueva = pedir_direccion(None, con.vinculo.host)
+            if nueva:
+                try:
+                    con.cambiar_direccion(nueva)
+                except ErrorUsuario as e:
+                    QMessageBox.warning(None, "Nido Águila", str(e))
+        elif eleccion == DialogoSinPrincipal.EMPAREJAR:
+            d = DialogoConectar(None, con.vinculo.host)
+            if not d.exec() or d.vinculo is None:
+                return None
+            con.vinculo = d.vinculo
 
 
 def instalar_pendiente(con: sqlite3.Connection, abrir_despues: bool) -> bool:

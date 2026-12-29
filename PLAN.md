@@ -86,7 +86,7 @@ El trabajo va por etapas: cada una se entrega completa (con pruebas y capturas r
 | 8. Reportes | 10 | Ingresos, morosos, becados, altas y bajas y corte de caja por usuario, en Excel y PDF | ✅ |
 | 9. Entrega | 12 | Respaldo diario a carpeta y USB, instalador (Inno Setup), actualizaciones desde GitHub, instalación en la PC del club y capacitación. **Cobro del 30% final** | 🔨 (falta instalar en el club y capacitar) |
 | 10. Mejoras del club | — | CURP, grupos, recargos por pago tardío, documentos, bajas con adeudo, Cobrar y Avisos más claros, ayuda en pantalla | ✅ (versión 1.1.0) |
-| 11. Dos computadoras | — | Una PC principal guarda los datos y la segunda trabaja con ellos por la red del club; las dos cobran y capturan a la vez. Ver «Etapa 11» | 🔨 Partes 1 y 2 hechas (prueba de concepto y servidor completo) |
+| 11. Dos computadoras | — | Una PC principal guarda los datos y la segunda trabaja con ellos por la red del club; las dos cobran y capturan a la vez. Ver «Etapa 11» | 🔨 Partes 1, 2 y 3 hechas (prueba de concepto, servidor y pantallas) |
 
 Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padrón, cobranza con recibos, inicio y avisos.
 
@@ -116,7 +116,7 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 
 - **Rediseño de la interfaz (29 dic 2026, versión 1.4.0):** sin cambios en la base ni en la lógica de cobros y recibos. Menú en tres grupos (Día a día, Administración y Sistema, este último solo para administradores) con iconos Lucide; «Respaldos» pasa a su propia sección en Sistema. Una sola ayuda (F1) en la barra lateral, que abre el tema de la pantalla abierta. Inicio: acciones rápidas, pendientes ordenados por urgencia, indicadores que abren su detalle, un solo panel de adeudos (Vencidos | Próximos a vencer), avance por categoría y certificados (también los que no tienen certificado). En todas las tablas: se ordenan al clic en el encabezado, montos a la derecha, estado como etiqueta con color y texto, mensaje útil cuando están vacías, botones que se activan solo al elegir un renglón y columnas que no se cortan a 1366×768. «Pendiente» se llama «Por vencer» en pantallas, reportes y Excel. Plurales correctos en todos los textos. Reglas de diseño en `.claude/skills/ui-nido-aguila/SKILL.md`. Probado con 0, 1 y 200 jugadores ficticios (`datos_prueba.py --cantidad`). 590 pruebas pasan y Pyright sin errores.
 
-## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026; partes 1 y 2 hechas el 29 dic 2026)
+## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026; partes 1 a 3 hechas el 29 dic 2026)
 
 Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»: la principal basta con el programa abierto (sin servicio de Windows); si las dos PC están en la misma red y si la segunda ya tiene datos, todavía no se sabe (la prueba de concepto supone la misma red local).
 
@@ -158,7 +158,15 @@ Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»
   - **Actualización:** la segunda PC también se actualiza sola al abrir (sin respaldo propio: no tiene base).
   - **Permisos:** revisadas las 128 funciones de la lista: todo lo que la pantalla limita a administradores (ficha médica, reportes, ajustes, usuarios, carga) también lo revisa el servicio, así que vale igual llamando directo al servidor.
   - **Probado:** 617 pruebas pasan (27 de red) y Pyright sin errores. Además, el servidor con los datos de prueba y otro proceso como segunda PC: se emparejó con el código, la cajera entró y cobró desde la pantalla Cobrar (folio 0008/26, $600, bitácora con la PC emparejada) y al salir la sesión dejó de servir.
-- **Pendiente:** parte 3 (pantallas: elegir «PC principal» o «conectar a la principal», código y PC conectadas en Ajustes, aviso de conexión perdida y de sesión vencida, que restaurar un respaldo cierre las sesiones de la segunda PC); parte 4; parte 5 (permiso del Firewall de Windows en el instalador, revisar que PyInstaller incluya `cryptography`); prueba en dos PC reales.
+- **Parte 3 — Pantallas (29 dic 2026, `ui/red.py`):**
+  - **Al abrir por primera vez** (sin datos ni vínculo): «Esta es la computadora principal» o «Conectar a la computadora principal» (dirección o nombre de la principal, código y nombre de esta PC). Ya no hacen falta `NIDO_SERVIDOR`/`NIDO_PRINCIPAL` (siguen para pruebas).
+  - **Ajustes → Computadoras** en la principal: casilla «Dejar que otra computadora del club trabaje con estos datos» (se recuerda en `ajustes`, clave `atender_otra_pc`; enciende o apaga el servidor, `red/atender.py`), nombre, direcciones y huella de esta PC, «Generar código» (se ve grande, con la hora en que vence; al usarse aparece la PC en la lista) y la lista de computadoras con «Desvincular…». En la segunda PC: a qué principal está conectada, «Cambiar la dirección…» (misma huella: no pide código) y «Desconectar esta computadora…».
+  - **Si al abrir no contesta la principal:** «Reintentar», «Cambiar la dirección…» (por si el módem le dio otra), «Volver a emparejar…» o «Salir». Si la desvincularon, pide emparejar otra vez.
+  - **Con el programa abierto:** cada 15 s se revisa en otro hilo si la principal contesta; si no, aparece «Sin conexión con la principal» en rojo en la barra lateral y las llamadas no se reintentan en vano. Si la principal ya no reconoce la sesión (se reinició, venció, restauraron un respaldo o la desvincularon), la pantalla avisa y regresa a la entrada.
+  - **Restaurar un respaldo** en la principal cierra las sesiones de la segunda PC.
+  - La entrada de la segunda PC muestra el nombre del club y los logos sin sesión (`ajustes.nombre_club`, `ajustes.logo_archivo`); nada más se puede pedir sin entrar.
+  - Ayuda de Ajustes con la pestaña nueva. Capturas revisadas a 1366×768. 624 pruebas pasan y Pyright sin errores.
+- **Pendiente:** parte 4 (recargar al entrar a cada pantalla, avisar si la otra caja ya cobró un adeudo); parte 5 (permiso del Firewall de Windows en el instalador, revisar que PyInstaller incluya `cryptography`, guía y capacitación); prueba en dos PC reales.
 
 ### Se acepta cuando
 

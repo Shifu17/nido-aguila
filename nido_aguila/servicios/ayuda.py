@@ -252,6 +252,11 @@ renglón.</li>
 <li>«Conceptos»: la <b>mensualidad</b> (una sola para todos; cambiarla no altera lo ya generado), inscripción, uniformes, torneos y sus precios.</li>
 <li>«Documentos»: los papeles que se le piden a cada jugador.</li>
 <li>«Usuarios»: una cuenta por persona. El recibo y el corte dicen quién cobró.</li>
+<li>«Computadoras»: para cobrar y capturar en otra computadora del club al mismo tiempo. En esta (la principal)
+marca «Dejar que otra computadora del club trabaje con estos datos» y presiona «Generar código». En la otra, al
+abrir Nido Águila por primera vez, elige «Conectar a la computadora principal» y escribe el nombre o la dirección que
+aparece aquí y el código. La principal tiene que estar prendida y con el programa abierto mientras la otra trabaja.
+Si una computadora ya no se usa, elígela y presiona «Desvincular…».</li>
 </ul>
 <p>Casi nada se borra: se desactiva, para no perder el historial.</p>
 """),

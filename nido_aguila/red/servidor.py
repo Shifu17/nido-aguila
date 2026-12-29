@@ -52,7 +52,9 @@ INTENTOS_ENTRAR = 5
 MINUTOS_BLOQUEO = 10
 
 # Lo único que se puede pedir sin haber entrado.
-SIN_SESION = {"usuarios.iniciar_sesion", "usuarios.hay_usuarios", "usuarios.recuperar_clave"}
+# La pantalla de entrada muestra el nombre del club y los logos (no son datos de nadie).
+SIN_SESION = {"usuarios.iniciar_sesion", "usuarios.hay_usuarios", "usuarios.recuperar_clave", "ajustes.nombre_club",
+              "ajustes.logo_archivo"}
 # Hacen un respaldo (no se puede copiar la base con una transacción abierta): su respuesta se guarda después.
 # Repetirla no duplica nada: los jugadores ya cargados salen como «ya registrado».
 SIN_TRANSACCION = {"carga.cargar"}
@@ -151,6 +153,10 @@ class Servidor:
         self._trabajo.submit(self._cerrar).result()
         self._trabajo.shutdown()
 
+    def cerrar_sesiones(self) -> None:
+        """Después de restaurar un respaldo: la segunda PC tiene que volver a entrar."""
+        self._trabajo.submit(self._tokens.clear).result()
+
     # --- emparejar (lo pide un administrador en la principal) -----------------------------------------------
 
     def nuevo_codigo(self, por: Sesion | None) -> str:
@@ -165,6 +171,11 @@ class Servidor:
         with self._candado:
             c = self._codigo
             return c.texto if c and momento() <= c.expira else None
+
+    def vence_codigo(self) -> datetime | None:
+        with self._candado:
+            c = self._codigo
+            return c.expira if c and momento() <= c.expira else None
 
     def cancelar_codigo(self) -> None:
         with self._candado:

@@ -267,6 +267,7 @@ def test_arranque_instala_antes_del_login_salvo_que_no_quieran_esperar(monkeypat
     monkeypatch.delenv("NIDO_SIN_ACTUALIZAR", raising=False)
     monkeypatch.setattr(m, "QApplication", lambda _a: QApplication.instance())
     monkeypatch.setattr(m, "_marcar_en_uso", lambda: None)
+    monkeypatch.setattr(m, "_como_se_usa", lambda: None)              # la principal
     monkeypatch.setattr(actualizador, "es_programa_instalado", lambda: True)
     monkeypatch.setattr(m, "buscar_al_abrir", lambda: espera)
     monkeypatch.setattr(m, "pedir_sesion", lambda _c: logins.append(1))

@@ -16,6 +16,7 @@ from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import buscar_jugadores
 from nido_aguila.servicios.tiempo import MESES, hoy
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui.red import PestanaComputadoras
 from nido_aguila.ui.comun import (CampoDinero, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana,
                                   celda, confirmar, dato_seleccionado, encabezado, error, etiqueta, imagen,
                                   tabla)
@@ -26,7 +27,8 @@ class PaginaAjustes(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Ajustes", "Datos del club, categorías, recargos, descuentos, conceptos y usuarios.")
+        encabezado(caja, "Ajustes", "Datos del club, categorías, recargos, descuentos, conceptos, usuarios y "
+                                    "computadoras.")
         self.pestanas = QTabWidget()
         self.general = PestanaGeneral(con, sesion)
         self.categorias = PestanaCategorias(con, sesion)
@@ -36,6 +38,7 @@ class PaginaAjustes(QWidget):
         self.conceptos = PestanaConceptos(con, sesion)
         self.documentos = PestanaDocumentos(con, sesion)
         self.usuarios = PestanaUsuarios(con, sesion)
+        self.computadoras = PestanaComputadoras(con, sesion)
         self.pestanas.addTab(self.general, "General")
         self.pestanas.addTab(self.categorias, "Categorías")
         self.pestanas.addTab(self.grupos, "Grupos")
@@ -44,6 +47,7 @@ class PaginaAjustes(QWidget):
         self.pestanas.addTab(self.conceptos, "Conceptos")
         self.pestanas.addTab(self.documentos, "Documentos")
         self.pestanas.addTab(self.usuarios, "Usuarios")
+        self.pestanas.addTab(self.computadoras, "Computadoras")
         self.pestanas.currentChanged.connect(self._cambio_pestana)
         caja.addWidget(self.pestanas, 1)
 

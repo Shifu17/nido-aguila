@@ -63,6 +63,8 @@ QMenu::item:selected {{ background: {AMARILLO_CLARO}; color: {TEXTO}; }}
     background: #fdecea; color: {ROJO}; border: 1px solid #f5c6c1; border-radius: 8px; padding: 8px 10px;
 }}
 #contador {{ color: {SUAVE}; }}
+#barraLateral QLabel#avisoSinConexion {{ background: {ROJO}; color: white; border-radius: 8px; padding: 8px 10px; font-weight: 600; }}
+#codigoEmparejar {{ font-family: Consolas, "Cascadia Mono", monospace; font-size: 22pt; font-weight: 700; color: {MARINO}; }}
 
 /* Tarjetas */
 #tarjeta {{ background: {TARJETA}; border: 1px solid {BORDE}; border-radius: 12px; }}

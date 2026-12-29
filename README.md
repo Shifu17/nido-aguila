@@ -124,6 +124,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 - **Cada persona con su usuario.** Roles de *Administrador* y *Cajero*; el recibo y el corte muestran quién cobró, y solo un administrador cancela.
 - **Datos de menores protegidos.** La ficha médica solo la ven los administradores y cada consulta queda en la bitácora, conforme a la LFPDPPP.
 - **Los datos se quedan en el club**, con respaldo diario automático (30 días) y copia a la USB del club.
+- **Dos computadoras sin salir del club.** La segunda computadora se conecta a la principal solo por la red local, con conexión cifrada y después de emparejarlas con un código de un solo uso; un administrador puede desconectarla en cualquier momento.
 
 ## Instalación
 

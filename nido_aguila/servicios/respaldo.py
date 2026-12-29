@@ -7,6 +7,7 @@
   identificador del club), para no dejar datos del club en una USB cualquiera. Cada vez que hay un
   respaldo nuevo y la USB está conectada, se copia; si pasan varios días sin copiar, el inicio avisa.
 - Restaurar: primero se respalda lo actual; luego la base abierta se reemplaza con el respaldo.
+- Restablecer: igual, pero la base queda como recién instalada (sin usuarios). Los respaldos no se borran.
 
 Sin Qt.
 """
@@ -29,13 +30,14 @@ from nido_aguila.servicios import documentos
 from nido_aguila.servicios.ajustes import carpeta_de
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
-from nido_aguila.servicios.usuarios import Sesion, hay_usuarios, requiere_admin
+from nido_aguila.servicios.usuarios import Sesion, hay_usuarios, requiere_admin, verificar_clave
 
 TIPOS = {
     "diario": "Automático",
     "manual": "Manual",
     "antes-de-restaurar": "Antes de restaurar",
     "antes-de-actualizar": "Antes de actualizar",
+    "antes-de-restablecer": "Antes de restablecer",
 }
 CONSERVAR_DIARIOS = 30
 CONSERVAR_OTROS = 10
@@ -116,7 +118,7 @@ def crear(con: sqlite3.Connection, tipo: str = "manual") -> Respaldo:
         destino = lugar / nombre_respaldo(cuando, tipo)
     try:
         copiar_base(con, destino)
-    except (OSError, sqlite3.Error) as e:
+    except (OSError, sqlite3.Error, ErrorBase) as e:
         raise ErrorUsuario(f"No se pudo hacer el respaldo: {e}") from e
     _depurar(lugar)
     nuevo = _leer(destino)
@@ -335,4 +337,45 @@ def restaurar(con: sqlite3.Connection, por: Sesion | None, ruta: Path) -> Respal
     with transaccion(con):
         registrar(con, None, "respaldo restaurado",
                   f"{ruta.name} (por {por.usuario if por else 'instalación nueva'}, esquema {version(con)})")
+    return previo
+
+
+# --- Restablecer -----------------------------------------------------------------------------------
+
+def _guardar_documentos(con: sqlite3.Connection, destino: Path) -> None:
+    """Pasa los escaneos de los jugadores junto a los respaldos: el sistema nuevo no los mezcla con los suyos
+    (ni los copia a otra USB) y, si se restaura el respaldo, `_traer_documentos` los regresa."""
+    try:
+        for archivo in documentos.archivos(con):
+            destino.mkdir(parents=True, exist_ok=True)
+            if not (destino / archivo.name).exists():
+                archivo.replace(destino / archivo.name)
+    except OSError:
+        return                      # los datos ya se restablecieron; el archivo se queda donde estaba
+
+
+def restablecer(con: sqlite3.Connection, por: Sesion | None, clave: str) -> Respaldo:
+    """Deja el programa como recién instalado: sin usuarios, jugadores, cobros ni ajustes.
+
+    Pide otra vez la contraseña del administrador. Antes guarda todo en un respaldo «antes de restablecer»
+    (que se regresa); sin ese respaldo no se borra nada. No borra renglones (los triggers de dinero lo
+    impiden, y así debe ser): reemplaza la base completa por una nueva, igual que `restaurar`."""
+    sesion = requiere_admin(por)
+    fila = con.execute("SELECT clave_hash FROM usuarios WHERE id=? AND rol='admin' AND activo=1",
+                       (sesion.id,)).fetchone()
+    if fila is None or not verificar_clave(clave, fila["clave_hash"]):
+        raise ErrorUsuario("La contraseña no es correcta. No se borró nada.")
+    previo = crear(con, "antes-de-restablecer")
+    nueva = sqlite3.connect(":memory:", isolation_level=None)
+    try:
+        migrar(nueva)
+        nueva.backup(con)
+    except (sqlite3.Error, ErrorBase) as e:
+        raise ErrorUsuario(f"No se pudo restablecer el sistema: {e}") from e
+    finally:
+        nueva.close()
+    con.execute("PRAGMA journal_mode = WAL")
+    _guardar_documentos(con, previo.ruta.parent / "documentos")
+    with transaccion(con):
+        registrar(con, None, "sistema restablecido", f"por {sesion.usuario}; respaldo {previo.ruta.name}")
     return previo

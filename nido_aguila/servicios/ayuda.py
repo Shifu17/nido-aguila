@@ -281,6 +281,9 @@ seguro, porque lleva datos de menores.</li>
 <li>Para regresar a un respaldo, un administrador entra a «Respaldos» (en el grupo «Sistema» del menú) y presiona «Restaurar…».</li>
 <li>Al abrir, el programa busca si hay una versión nueva, la instala y se vuelve a abrir solo. Si llevas prisa,
 presiona «Entrar sin esperar»: se instala al cerrar el programa.</li>
+<li>Desinstalar el programa no borra los usuarios ni los datos. Para empezar de cero, un administrador presiona
+«Restablecer el sistema…», escribe BORRAR y su contraseña. El programa queda como recién instalado. Antes se guarda un
+respaldo, por si hay que regresar.</li>
 </ul>
 """),
     Tema("problemas", "Si algo pasa", """
@@ -392,7 +395,8 @@ FIGURAS: dict[str, tuple[Figura, ...]] = {
         "Los respaldos: se hacen solos al abrir y al cerrar el programa.",
         "«Respaldar ahora» antes de hacer algo delicado.",
         "«Elegir USB…»: la USB del club. Cada vez que la conectes se copian solos.",
-        "«Restaurar…»: regresa los datos a como estaban en el respaldo elegido.")),),
+        "«Restaurar…»: regresa los datos a como estaban en el respaldo elegido.",
+        "«Restablecer el sistema…»: borra todo y deja el programa como recién instalado.")),),
 }
 
 TEMAS = [Tema(t.clave, t.titulo, t.html, FIGURAS.get(t.clave, ())) for t in TEMAS]

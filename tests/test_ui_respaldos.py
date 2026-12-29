@@ -274,3 +274,33 @@ def test_arranque_instala_antes_del_login_salvo_que_no_quieran_esperar(monkeypat
     assert m.main() == 0
     assert abiertos == [(exe, espera)]              # sin esperar: se instala al cerrar y no se reabre
     assert len(logins) == (0 if espera else 1)
+
+
+def test_restablecer_pide_palabra_y_contrasena_y_vuelve_al_inicio(con, admin, mensajes, monkeypatch, tmp_path):
+    from nido_aguila.red import atender
+    from nido_aguila.servicios import usuarios
+    d = ui_resp.DialogoRestablecer(None, con, admin)
+    assert not d.boton_guardar.isEnabled()
+    d.palabra.setText("borrar")
+    assert not d.boton_guardar.isEnabled()
+    d.clave.setText("mala")
+    assert d.boton_guardar.isEnabled()
+    d._intentar()
+    assert "contraseña no es correcta" in d.mensaje.text() and usuarios.hay_usuarios(con)
+
+    def llenar(self) -> int:
+        self.palabra.setText("BORRAR")
+        self.clave.setText("secreta1")
+        self._intentar()
+        return self.result()
+    monkeypatch.setattr(ui_resp.DialogoRestablecer, "exec", llenar)
+    # Con otra computadora atendida: se deja de atender y la base (abierta también ahí) queda limpia
+    atender.iniciar(tmp_path / "club.db", "127.0.0.1", 0)
+    try:
+        v = VentanaPrincipal(con, admin)
+        v.ir("respaldos")
+        v.respaldos.respaldos._restablecer()
+        assert v.cerrar_sesion_pedido and atender.activo() is None
+    finally:
+        atender.detener()
+    assert not usuarios.hay_usuarios(con) and "recién instalado" in mensajes[-1]

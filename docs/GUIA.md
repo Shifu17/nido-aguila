@@ -58,6 +58,7 @@ Un recibo equivocado no se borra: un administrador lo **cancela con motivo** en 
 - Si la **USB del club** está conectada, el respaldo se copia ahí también. Conéctala por lo menos una vez a la semana: el inicio avisa si pasan 7 días sin copiar.
 - **Guarda la USB en un lugar seguro**: lleva datos personales y médicos de los jugadores.
 - Para regresar a un respaldo: **Respaldos → Restaurar…** (antes guarda cómo estaban los datos, por si hay que deshacerlo).
+- Para **empezar de cero** (desinstalar no borra los usuarios ni los datos): **Respaldos → Restablecer el sistema…**, escribe `BORRAR` y tu contraseña. El programa queda como recién instalado y pide crear el administrador. Antes guarda un respaldo; los respaldos y los documentos escaneados no se borran de la computadora.
 
 ## 8. Dos computadoras al mismo tiempo
 

@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QPlainTextEdit,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLineEdit, QPlainTextEdit,
                                QProgressBar, QProgressDialog, QVBoxLayout, QWidget)
 
 from nido_aguila import __version__
@@ -16,7 +16,7 @@ from nido_aguila.servicios import actualizador, respaldo
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.tiempo import fecha_corta
 from nido_aguila.servicios.usuarios import Sesion
-from nido_aguila.ui.comun import (ajustar_columnas, segun_seleccion, aviso, barra, boton, caja_pestana, celda, confirmar,
+from nido_aguila.ui.comun import (Formulario, ajustar_columnas, segun_seleccion, aviso, barra, boton, caja_pestana, celda, confirmar,
                                   dato_seleccionado, encabezado, error, etiqueta, tabla)
 from nido_aguila.ui.documentos import abrir_archivo
 
@@ -65,11 +65,56 @@ class DialogoUsb(QDialog):
         return Path(self.unidad.currentData())
 
 
+PALABRA_RESTABLECER = "BORRAR"
+
+
+class DialogoRestablecer(Formulario):
+    """Confirmar que se borra todo: hay que escribir una palabra y la contraseña (no basta un clic)."""
+
+    def __init__(self, padre: QWidget | None, con: sqlite3.Connection, sesion: Sesion) -> None:
+        super().__init__(padre, "Restablecer el sistema")
+        self.con, self.sesion = con, sesion
+        self.previo: respaldo.Respaldo | None = None
+        self.setMinimumWidth(520)
+        self.formulario.addRow(etiqueta("Se borra todo y el programa queda como recién instalado", "titulo2"))
+        self.formulario.addRow(etiqueta(
+            "Se quitan los usuarios, jugadores, tutores, cobros, recibos y ajustes, y los folios vuelven a empezar. "
+            "Si otra computadora está conectada a esta, habrá que conectarla de nuevo.", "subtitulo"))
+        self.formulario.addRow(etiqueta(
+            "Antes se guarda un respaldo de cómo está todo ahora. Los respaldos, los documentos escaneados y los "
+            "PDF o Excel ya guardados no se borran de esta computadora.", "ayuda"))
+        self.palabra, self.clave = QLineEdit(), QLineEdit()
+        self.palabra.setPlaceholderText(PALABRA_RESTABLECER)
+        self.clave.setEchoMode(QLineEdit.EchoMode.Password)
+        self.formulario.addRow(f"Escribe {PALABRA_RESTABLECER}", self.palabra)
+        self.formulario.addRow(f"Contraseña de {sesion.usuario}", self.clave)
+        self.boton_guardar.setText("Borrar todo y empezar de cero")
+        self.boton_guardar.setObjectName("peligro")
+        estilo = self.boton_guardar.style()
+        estilo.unpolish(self.boton_guardar)      # el estilo ya se había aplicado con el nombre anterior
+        estilo.polish(self.boton_guardar)
+        self.boton_guardar.setEnabled(False)
+        self.palabra.textChanged.connect(self._revisar)
+        self.clave.textChanged.connect(self._revisar)
+
+    def _revisar(self) -> None:
+        self.boton_guardar.setEnabled(self.palabra.text().strip().upper() == PALABRA_RESTABLECER
+                                      and bool(self.clave.text()))
+
+    def guardar(self) -> bool | None:
+        if self.palabra.text().strip().upper() != PALABRA_RESTABLECER:
+            raise ErrorUsuario(f"Para continuar, escribe {PALABRA_RESTABLECER}.")
+        self.previo = respaldo.restablecer(self.con, self.sesion, self.clave.text())
+        return None
+
+
 class PestanaRespaldos(QWidget):
     def __init__(self, con: sqlite3.Connection, sesion: Sesion,
-                 al_restaurar: Callable[[], None] | None = None) -> None:
+                 al_restaurar: Callable[[], None] | None = None,
+                 al_restablecer: Callable[[], None] | None = None) -> None:
         super().__init__()
         self.con, self.sesion, self.al_restaurar = con, sesion, al_restaurar
+        self.al_restablecer = al_restablecer
         caja = caja_pestana(self)
         caja.addWidget(etiqueta(
             "El programa se respalda solo al abrirlo (si no hay respaldo del día) y al cerrarlo; se guardan los "
@@ -100,6 +145,13 @@ class PestanaRespaldos(QWidget):
         buscar = boton("Buscar actualizaciones")
         buscar.clicked.connect(self._buscar)
         caja.addLayout(barra(buscar))
+
+        caja.addWidget(etiqueta("Empezar desde cero", "titulo2"))
+        caja.addWidget(etiqueta("Desinstalar el programa no borra los usuarios ni los datos. Para dejarlo como recién "
+                                "instalado, restablécelo aquí; antes se guarda un respaldo.", "ayuda"))
+        restablecer = boton("Restablecer el sistema…", "peligro")
+        restablecer.clicked.connect(self._restablecer)
+        caja.addLayout(barra(restablecer))
         self.cargar()
 
     def _carpeta(self) -> Path:
@@ -179,6 +231,17 @@ class PestanaRespaldos(QWidget):
         aviso(self, "Datos restaurados. Vuelve a iniciar sesión.")
         if self.al_restaurar:
             self.al_restaurar()
+
+    def _restablecer(self) -> None:
+        d = DialogoRestablecer(self, self.con, self.sesion)
+        if not d.exec() or d.previo is None:
+            return
+        aviso(self, "Listo: el programa quedó como recién instalado. Ahora crea la cuenta del administrador.\n\n"
+                    f"Lo que había quedó en el respaldo {d.previo.ruta.name}. Para recuperarlo, en esa pantalla "
+                    "pulsa «¿Ya tenías datos? Restaurar un respaldo» y búscalo en:\n"
+                    f"{d.previo.ruta.parent}")
+        if self.al_restablecer:
+            self.al_restablecer()
 
     def _buscar(self) -> None:
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
@@ -357,12 +420,13 @@ class PaginaRespaldos(QWidget):
     """Sección «Respaldos» del menú (solo administradores)."""
 
     def __init__(self, con: sqlite3.Connection, sesion: Sesion,
-                 al_restaurar: Callable[[], None] | None = None) -> None:
+                 al_restaurar: Callable[[], None] | None = None,
+                 al_restablecer: Callable[[], None] | None = None) -> None:
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
         encabezado(caja, "Respaldos", "Copias de los datos en esta computadora y en la USB del club.")
-        self.respaldos = PestanaRespaldos(con, sesion, al_restaurar)
+        self.respaldos = PestanaRespaldos(con, sesion, al_restaurar, al_restablecer)
         marco = QFrame()
         marco.setObjectName("tarjeta")
         dentro = QVBoxLayout(marco)

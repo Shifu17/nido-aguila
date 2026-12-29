@@ -225,7 +225,7 @@ def main() -> None:
                               "a:ajustes.computadoras.generar|a:ajustes.computadoras.codigo",
                               "b:Desvincular|a:ajustes.computadoras.tabla"]),
         "respaldos.png": ("respaldos", None, respaldos, "pagina",
-                          ["t", "b:Respaldar ahora", "b:Elegir USB", "b:Restaurar…"]),
+                          ["t", "b:Respaldar ahora", "b:Elegir USB", "b:Restaurar…", "b:Restablecer"]),
     }
     figuras = {f.archivo: f for t in ayuda.TEMAS for f in t.figuras}
     assert set(figuras) == set(planes), set(figuras) ^ set(planes)

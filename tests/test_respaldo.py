@@ -184,3 +184,48 @@ def test_respaldo_antes_de_actualizar_el_esquema(tmp_path):
     assert sqlite3.connect(respaldos[0]).execute("PRAGMA user_version").fetchone()[0] == 4
     abrir(ruta).close()                                   # ya al día: no hace otro
     assert len(list((tmp_path / "respaldos").glob("*.db"))) == 1
+
+
+# --- Restablecer --------------------------------------------------------------------------
+
+def test_restablecer_deja_todo_como_recien_instalado(con, admin, datos, usb, tmp_path):
+    from nido_aguila.servicios import documentos
+    r.marcar_usb(con, admin, usb[0])
+    escaneo = documentos.carpeta(con) / "jugador1_doc1_20261204_090000.pdf"
+    escaneo.parent.mkdir(parents=True)
+    escaneo.write_bytes(b"%PDF")
+    previo = r.restablecer(con, admin, "secreta1")
+    fabrica = abrir(tmp_path / "fabrica" / "club.db")
+    tablas = [f[0] for f in fabrica.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+    for t in tablas:
+        if t not in ("bitacora", "sqlite_sequence"):
+            cuenta = f'SELECT COUNT(*) FROM "{t}"'
+            assert con.execute(cuenta).fetchone()[0] == fabrica.execute(cuenta).fetchone()[0], t
+    fabrica.close()
+    assert version(con) == MIGRACIONES[-1][0]
+    assert con.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    assert [f[0] for f in con.execute("SELECT accion FROM bitacora")] == ["sistema restablecido"]
+    assert not r.usb_configurada(con) and documentos.archivos(con) == []
+    # Lo de antes se puede recuperar completo, sin sesión, con los escaneos
+    assert previo.tipo == "antes-de-restablecer" and previo.ruta.exists()
+    assert (usb[0] / r.CARPETA_USB / previo.ruta.name).exists()
+    r.restaurar(con, None, previo.ruta)
+    assert con.execute("SELECT COUNT(*) FROM pagos").fetchone()[0] == 1
+    assert escaneo.exists()
+
+
+def test_restablecer_exige_administrador_y_contrasena(con, admin, cajero):
+    with pytest.raises(ErrorPermiso):
+        r.restablecer(con, cajero, "cajera1")
+    with pytest.raises(ErrorUsuario, match="contraseña no es correcta"):
+        r.restablecer(con, admin, "otra")
+    assert con.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0] == 2 and r.listar(con) == []
+
+
+def test_sin_respaldo_no_se_restablece(con, admin, monkeypatch):
+    def falla(*_a):
+        raise conexion.ErrorBase("La copia salió dañada.")
+    monkeypatch.setattr(r, "copiar_base", falla)
+    with pytest.raises(ErrorUsuario, match="No se pudo hacer el respaldo"):
+        r.restablecer(con, admin, "secreta1")
+    assert con.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0] == 1

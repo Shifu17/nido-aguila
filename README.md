@@ -24,7 +24,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 **Club Nido Águila** es un sistema de escritorio a la medida para la administración del club. Funciona en la computadora del club, **sin internet y sin pagos mensuales**: lleva el registro de las familias inscritas, genera las mensualidades con becas y descuentos, cobra con recibo foliado, avisa a los padres por WhatsApp y entrega reportes listos en Excel y PDF.
 
-> **Estado al 29 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club, la interfaz renovada y la opción de trabajar en **dos computadoras al mismo tiempo** (versión **1.5.0**).
+> **Estado al 29 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club, la interfaz renovada y la opción de trabajar en **dos computadoras al mismo tiempo** (versión **1.6.0**).
 > Falta la instalación en la computadora del club y la capacitación del personal.
 
 <p align="center"><img src="docs/capturas/inicio.png" alt="Pantalla de inicio" width="92%"></p>
@@ -134,7 +134,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 - Requiere Windows 10 u 11 (64 bits). No pide permisos de administrador.
 - **Se actualiza solo:** al abrir busca si hay una versión nueva, respalda los datos y la instala antes del inicio de sesión. Con «Entrar sin esperar» se instala al cerrar.
-- Los datos se guardan en `%LOCALAPPDATA%\NidoAguila`; actualizar o desinstalar no los borra.
+- Los datos se guardan en `%LOCALAPPDATA%\NidoAguila`; actualizar o desinstalar no los borra. Para empezar de cero: **Respaldos → Restablecer el sistema…** (antes guarda un respaldo).
 
 La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el personal del club.
 
@@ -142,6 +142,7 @@ La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el p
 
 | Versión | Fecha | Cambios |
 |:-:|:-:|---|
+| **1.6.0** | 29/12/2026 | **Restablecer el sistema**: en **Respaldos**, un administrador puede dejar el programa como recién instalado (sin usuarios ni datos), con su contraseña y un respaldo previo. **Ayuda con capturas**: cada pantalla con números que señalan cada paso |
 | **1.5.0** | 29/12/2026 | **Dos computadoras al mismo tiempo**: una segunda computadora del club puede cobrar y capturar con los mismos datos, conectada a la principal por la red del club con conexión cifrada y un código para emparejarlas (en la principal: **Ajustes → Computadoras**). Folios seguidos y un solo corte; si las dos cajas atienden a la misma familia, nunca se cobra dos veces. Los respaldos y la USB siguen en la principal. Con una sola computadora todo funciona igual |
 | **1.4.0** | 29/12/2026 | **Interfaz renovada**: menú con iconos en tres grupos (Día a día, Administración y Sistema); **Inicio** con los pendientes ordenados por urgencia, indicadores que abren su detalle y un solo panel de adeudos; tablas que se **ordenan** con un clic, estados con **color y texto** («Por vencer» en vez de «Pendiente») y mensajes que dicen qué hacer cuando no hay datos |
 | **1.3.0** | 23/12/2026 | **Mensualidad única** para todo el club. **RFC y domicilio** del tutor y **ficha médica** al inscribir y en la plantilla de Excel. **Avisos al grupo general** de WhatsApp y **cumpleaños** |

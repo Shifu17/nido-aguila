@@ -109,7 +109,8 @@ class VentanaPrincipal(QMainWindow):
             self.carga = PaginaCarga(con, sesion)
             self._seccion(menu, "carga", "Carga masiva", self.carga, "file-spreadsheet")
             if not es_remota(con):                   # en la segunda PC: los respaldos se hacen en la principal
-                self.respaldos = PaginaRespaldos(con, sesion, self._despues_de_restaurar)
+                self.respaldos = PaginaRespaldos(con, sesion, self._despues_de_restaurar,
+                                                 self._despues_de_restablecer)
                 self._seccion(menu, "respaldos", "Respaldos", self.respaldos, "hard-drive")
             self.ajustes = PaginaAjustes(con, sesion)
             self._seccion(menu, "ajustes", "Ajustes", self.ajustes, "settings")
@@ -328,6 +329,11 @@ class VentanaPrincipal(QMainWindow):
             servidor.cerrar_sesiones()
         self.cerrar_sesion_pedido = True
         self.close()
+
+    def _despues_de_restablecer(self) -> None:
+        """Sistema como recién instalado: ya no atiende a otra computadora y se vuelve a crear el administrador."""
+        atender.detener()
+        self._despues_de_restaurar()
 
     def _sesion_perdida(self) -> None:
         """En la segunda PC: la principal ya no reconoce la sesión (se reinició, venció o desvincularon esta PC).

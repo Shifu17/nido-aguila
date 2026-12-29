@@ -2,25 +2,26 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QSpinBox, QTabWidget, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QPushButton, QSpinBox, QTabWidget,
+                               QVBoxLayout, QWidget)
 
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios import jugadores as svc_jug
 from nido_aguila.servicios.ajustes import listar_conceptos
 from nido_aguila.servicios.dinero import a_centavos, a_centesimas, formato, porcentaje_texto
 from nido_aguila.servicios.errores import ErrorUsuario
+from nido_aguila.servicios.texto import cuenta, plural
 from nido_aguila.servicios.tiempo import de_iso, fecha_corta, fecha_larga, hoy
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.comun import (CampoDinero, CampoFecha, Formulario, ajustar_columnas, aviso, barra, boton,
                                   caja_pestana, celda, confirmar, dato_seleccionado, encabezado, error, etiqueta,
-                                  tabla)
+                                  segun_seleccion, tabla)
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
 from nido_aguila.ui.jugadores import SelectorTutor
 
-COLOR_ESTADO = {"pagado": VERDE, "pendiente": "", "abonado": NARANJA, "vencido": ROJO, "cancelado": SUAVE}
 SITUACIONES = [("Pagado completo", "pagado"), ("Abonó una parte", "abono"), ("Lo debe", "debe"),
                ("No se cobra", "nada")]
 
@@ -87,7 +88,7 @@ class PestanaGenerar(QWidget):
         fila.addWidget(self.generar)
         fila.addWidget(self.info, 1)
         caja.addLayout(fila)
-        self.tabla = tabla(["Jugador", "Categoría", "Tutor", "Importe", "Descuento", "Motivo del descuento",
+        self.tabla = tabla(["Jugador", "Categoría", "Tutor", "Importe", "Descuento", "Motivo",
                             "A pagar", "Estado"])
         caja.addWidget(self.tabla)
         self.tipo.currentIndexChanged.connect(self._periodos)
@@ -126,7 +127,14 @@ class PestanaGenerar(QWidget):
                 texto += f" · vence el {fecha_larga(cg.vencimiento_de(self.con, periodo))}"
             self.info.setText(cg.SIN_MENSUALIDAD if sin_precio else texto)
         nuevas_n = sum(1 for p in props if not p.existente)
-        self.generar.setText(f"Generar {nuevas_n} cargo" + ("" if nuevas_n == 1 else "s"))
+        self.generar.setText(f"Generar {cuenta(nuevas_n, 'cargo')}")
+        if self.tipo.currentData() == "mensualidad" and cg.falta_mensualidad(self.con):
+            self.tabla.poner_vacio("Falta el precio de la mensualidad.",
+                                   "Un administrador lo pone en «Ajustes», pestaña «Conceptos».", icono_="circle-alert",
+                                   color=NARANJA)
+        else:
+            self.tabla.poner_vacio("No hay jugadores activos a quienes cobrarles.",
+                                   "Inscribe a los jugadores en «Jugadores» y vuelve aquí.", icono_="users")
         self.generar.setEnabled(nuevas_n > 0)
         self.tabla.setRowCount(len(props))
         for i, p in enumerate(props):
@@ -139,8 +147,8 @@ class PestanaGenerar(QWidget):
             self.tabla.setItem(i, 5, celda(p.motivo or "", color=gris, ayuda=p.motivo or ""))
             self.tabla.setItem(i, 6, celda(formato(p.neto), derecha=True, color=gris))
             self.tabla.setItem(i, 7, celda("Ya generado" if p.existente else "Por generar",
-                                           color=SUAVE if p.existente else VERDE))
-        ajustar_columnas(self.tabla, extra=20, maximos={0: 210, 2: 180, 5: 240})
+                                           estado="cancelado" if p.existente else "pendiente"))
+        ajustar_columnas(self.tabla, extra=20, maximos={0: 190, 2: 170}, estirar=5)
 
     def _generar(self) -> None:
         texto = self.periodo.currentText()
@@ -153,7 +161,7 @@ class PestanaGenerar(QWidget):
             error(self, str(e))
             return
         self.cargar()
-        aviso(self, f"Se generaron {n} cargos de {texto}.")
+        aviso(self, f"Se {plural(n, 'generó', 'generaron')} {cuenta(n, 'cargo')} de {texto}.")
 
 
 # --- Estado de cuenta ----------------------------------------------------------------
@@ -248,13 +256,19 @@ class PestanaCuenta(QWidget):
         agregar = boton("Agregar cargo", "primario")
         agregar.clicked.connect(self._agregar)
         botones: list[QWidget] = [agregar]
+        cancelar: QPushButton | None = None
         if sesion.es_admin:
             cancelar = boton("Cancelar cargo", "peligro")
+            cancelar.setToolTip("Cancela con motivo el cargo elegido (no se borra: queda en el historial)")
             cancelar.clicked.connect(self._cancelar)
             botones.append(cancelar)
         caja.addLayout(barra(*botones))
         self.tabla = tabla(["Jugador", "Cargo", "Vence", "Importe", "Descuento", "Pagado", "Saldo", "Estado"])
         caja.addWidget(self.tabla)
+        self._revisar: list[Callable[[], None]] = []
+        if cancelar is not None:
+            self._revisar.append(segun_seleccion(self.tabla, cancelar, cuando=lambda c: isinstance(c, cg.Cargo)
+                                                 and not c.cancelado))
         # Elegir de la lista también cambia el texto: una sola señal evita cargar dos veces.
         self.tutor.editTextChanged.connect(lambda _t: self.cargar())
         self.cancelados.toggled.connect(self.cargar)
@@ -278,8 +292,16 @@ class PestanaCuenta(QWidget):
             self.tabla.setItem(i, 5, pagado)
             self.tabla.setItem(i, 6, celda(formato(c.saldo), derecha=True))
             texto = cg.ESTADOS[estado] + (f": {motivo}" if motivo else "")
-            self.tabla.setItem(i, 7, celda(texto, color=COLOR_ESTADO[estado]))
-        ajustar_columnas(self.tabla, maximos={0: 220, 1: 300})
+            self.tabla.setItem(i, 7, celda(texto, estado=estado))
+        ajustar_columnas(self.tabla, maximos={0: 220}, estirar=1)
+        if tutor_id:
+            self.tabla.poner_vacio("Este tutor no tiene cargos.", "Usa «Agregar cargo» para cobrarle algo.",
+                                   icono_="inbox")
+        else:
+            self.tabla.poner_vacio("Elige un tutor para ver su estado de cuenta.",
+                                   "Escribe su nombre o teléfono en la caja «Tutor».", icono_="search")
+        for revisar in self._revisar:
+            revisar()
         if tutor_id:
             total = cg.total_saldo(lista)
             self.saldo.setText(f"Saldo pendiente: {formato(total)}" if total else "Sin adeudos")
@@ -379,7 +401,11 @@ class PestanaBecas(QWidget):
         terminar.clicked.connect(self._terminar)
         caja.addLayout(barra(nueva, terminar))
         self.tabla = tabla(["Jugador", "Beca", "Motivo", "Desde", "Último mes", "Estado"])
+        self.tabla.poner_vacio("No hay becas.", "Una beca descuenta un porcentaje de la mensualidad desde el mes que "
+                               "elijas.", "Nueva beca", self._nueva, "inbox")
         caja.addWidget(self.tabla)
+        self._revisar = segun_seleccion(self.tabla, terminar,
+                                        cuando=lambda b: isinstance(b, cg.Beca) and b.estado() != "Terminada")
         self.cargar()
 
     def cargar(self) -> None:
@@ -392,8 +418,10 @@ class PestanaBecas(QWidget):
             self.tabla.setItem(i, 2, celda(b.motivo))
             self.tabla.setItem(i, 3, celda(cg.periodo_texto(b.desde).capitalize()))
             self.tabla.setItem(i, 4, celda(cg.periodo_texto(b.hasta).capitalize() if b.hasta else "Sin fecha de fin"))
-            self.tabla.setItem(i, 5, celda(estado, color=VERDE if estado == "Vigente" else SUAVE))
-        ajustar_columnas(self.tabla, maximos={2: 300})
+            clave = "vigente" if estado == "Vigente" else ("cancelado" if estado == "Terminada" else "pendiente")
+            self.tabla.setItem(i, 5, celda(estado, estado=clave))
+        ajustar_columnas(self.tabla, estirar=2)
+        self._revisar()
 
     def _nueva(self) -> None:
         if DialogoBeca(self, self.con, self.sesion).exec():
@@ -432,7 +460,7 @@ class PestanaSaldos(QWidget):
         todo.clicked.connect(lambda: self._marcar_todo("pagado"))
         guardar.clicked.connect(self._guardar)
         caja.addLayout(barra(guardar, todo))
-        self.tabla = tabla(["Cargo", "Importe", "Descuento", "A pagar", "Situación", "Abonado"])
+        self.tabla = tabla(["Cargo", "Importe", "Descuento", "A pagar", "Situación", "Abonado"], ordenable=False)
         self.tabla.horizontalHeader().setStretchLastSection(False)
         self.tabla.verticalHeader().setDefaultSectionSize(40)
         caja.addWidget(self.tabla)
@@ -538,7 +566,7 @@ class PaginaCargos(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Mensualidades y cargos", "Mensualidades, inscripciones, cargos extra, becas y saldos iniciales.", "cargos")
+        encabezado(caja, "Mensualidades y cargos", "Mensualidades, inscripciones, cargos extra, becas y saldos iniciales.")
         self.pestanas = QTabWidget()
         self.generar = PestanaGenerar(con, sesion)
         self.cuenta = PestanaCuenta(con, sesion)

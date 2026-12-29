@@ -68,6 +68,21 @@ class NavFalso:
     def ver_cumpleanos(self) -> None:
         self.llamadas.append(("cumpleanos", None))
 
+    def ver_activos(self) -> None:
+        self.llamadas.append(("activos", None))
+
+    def nuevo_jugador(self) -> None:
+        self.llamadas.append(("nuevo_jugador", None))
+
+    def ver_reporte(self, clave: str, desde: date, hasta: date) -> None:
+        self.llamadas.append(("reporte", (clave, desde, hasta)))
+
+    def ver_recibos(self) -> None:
+        self.llamadas.append(("recibos", None))
+
+    def ver_cobranza(self, tipo: str) -> None:
+        self.llamadas.append(("cobranza", tipo))
+
 
 def test_inicio_avisa_que_faltan_mensualidades(con, admin, familia):
     nav = NavFalso()
@@ -104,7 +119,7 @@ def test_inicio_cobrado_y_adeudos(con, admin, familia, monkeypatch):
 
 def test_certificados_solo_para_administradores(con, admin, cajero, familia):
     assert ui_inicio.PaginaInicio(con, admin, NavFalso()).certificados is not None
-    assert "3 sin certificado" in ui_inicio.PaginaInicio(con, admin, NavFalso()).titulo_certificados.text()
+    assert "3 sin certificado" in ui_inicio.PaginaInicio(con, admin, NavFalso()).resumen_certificados.text()
     assert ui_inicio.PaginaInicio(con, cajero, NavFalso()).certificados is None
 
 
@@ -148,3 +163,84 @@ def test_buscador_de_la_ventana_y_saltos(con, admin, familia):
     v.ir("inicio")
     assert v.botones["inicio"].isChecked()
     v.close()
+
+
+# --- Inicio rediseñado ----------------------------------------------------------------------------
+
+def test_certificados_muestra_a_los_que_no_tienen(con, admin, familia):
+    """Antes el título decía «3 sin certificado» con la tabla vacía: ahora salen en la lista."""
+    p = ui_inicio.PaginaInicio(con, admin, NavFalso())
+    assert p.certificados is not None and p.certificados.rowCount() == 3
+    assert {p.certificados.item(i, 2).text() for i in range(3)} == {"Sin certificado"}  # type: ignore[union-attr]
+    assert not p.certificados.vacio.isVisibleTo(p.certificados)
+    assert not p.aviso_certificados.isHidden() and "3 sin certificado" in p.aviso_certificados.texto.text()
+
+
+def test_por_cobrar_avisa_las_mensualidades_sin_generar(con, admin, familia):
+    p = ui_inicio.PaginaInicio(con, admin, NavFalso())
+    assert p.pendiente.detalle.text() == "Sin contar 3 mensualidades por generar"
+    assert p.pendiente.detalle.objectName() == "detalleAviso"
+    cg.generar(con, admin, "mensualidad", cg.periodo_de(HOY))
+    p.cargar()
+    assert "cobrado" in p.pendiente.detalle.text() and p.pendiente.detalle.objectName() == "ayuda"
+
+
+def test_pendientes_del_mas_urgente_al_menos(con, admin, familia):
+    p = ui_inicio.PaginaInicio(con, admin, NavFalso())
+    visibles = [f for f in p.filas_pendientes if not f.isHidden()]
+    en_pantalla = sorted(visibles, key=lambda f: p.lista_pendientes.indexOf(f))
+    assert en_pantalla[0] is p.aviso and p.aviso.chip.text() == "Urgente"     # mensualidades por generar
+    urgencias = [f.urgencia for f in en_pantalla]
+    assert urgencias == sorted(urgencias, key=lambda u: ui_inicio._ORDEN_URGENCIA[u])
+    assert p.titulo_pendientes.text().startswith(f"Pendientes ({len(visibles)})")
+
+
+def test_el_cajero_no_ve_pendientes_que_no_le_tocan(con, cajero, familia):
+    p = ui_inicio.PaginaInicio(con, cajero, NavFalso())
+    assert p.aviso_certificados.isHidden() and p.aviso_respaldo.isHidden()     # ficha médica y respaldos: admin
+    visibles = [f for f in p.filas_pendientes if not f.isHidden()]
+    assert all(f.texto.text() for f in visibles)                               # ningún renglón vacío
+    assert p.titulo_pendientes.text().startswith(f"Pendientes ({len(visibles)})")
+
+
+def test_indicadores_abren_su_detalle(con, admin, cajero, familia):
+    nav = NavFalso()
+    p = ui_inicio.PaginaInicio(con, admin, nav)
+    for cifra in (p.hoy, p.mes, p.pendiente, p.vencido, p.activos):
+        assert cifra.al_pulsar is not None
+        cifra.al_pulsar()
+    assert [n for n, _ in nav.llamadas] == ["reporte", "reporte", "cobranza", "cobranza", "activos"]
+    assert nav.llamadas[0][1] == ("corte", HOY, HOY)
+    assert nav.llamadas[1][1] == ("ingresos", HOY.replace(day=1), HOY)
+    assert nav.llamadas[2][1] == "recordatorio" and nav.llamadas[3][1] == "adeudo"
+    nav = NavFalso()
+    p = ui_inicio.PaginaInicio(con, cajero, nav)                       # el cajero no ve el reporte de ingresos
+    assert p.mes.al_pulsar is not None
+    p.mes.al_pulsar()
+    assert nav.llamadas == [("recibos", None)]
+
+
+def test_adeudos_en_un_solo_panel(con, admin, familia):
+    p = ui_inicio.PaginaInicio(con, admin, NavFalso())
+    assert p.vistas_adeudos.currentWidget() is p.adeudos
+    assert p.ver_vencidos.text() == "Vencidos (0)" and not p.whatsapp.isEnabled()
+    p.ver_proximos.setChecked(True)
+    assert p.vistas_adeudos.currentWidget() is p.proximos and p._tipo_adeudos() == "recordatorio"
+
+
+def test_inicio_sin_jugadores(con, admin):
+    p = ui_inicio.PaginaInicio(con, admin, NavFalso())
+    assert p.activos.valor.text() == "0" and p.activos.detalle.text() == "inscritos"
+    assert p.avance.vacio.isVisibleTo(p.avance) and "no hay jugadores" in p.avance.vacio.texto.text()
+    assert p.adeudos.vacio.isVisibleTo(p.adeudos)
+    assert p.adeudos.height() < 120                                    # compacto, no media pantalla
+    assert p.certificados is not None and p.certificados.vacio.isVisibleTo(p.certificados)
+
+
+def test_un_jugador_en_singular(con, admin):
+    tutor = j.guardar_tutor(con, admin, j.Tutor(None, "Ana López", "8441234567"))
+    j.inscribir_jugador(con, admin, tutor, "Luis López", date(2015, 3, 4), fecha_alta=date(HOY.year, 1, 15))
+    p = ui_inicio.PaginaInicio(con, admin, NavFalso())
+    assert p.activos.detalle.text() == "inscrito"
+    assert "Falta 1 mensualidad de" in p.aviso_texto.text()
+    assert p.pendiente.detalle.text() == "Sin contar 1 mensualidad por generar"

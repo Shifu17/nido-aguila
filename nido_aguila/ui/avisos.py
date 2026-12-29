@@ -15,6 +15,7 @@ from nido_aguila.servicios.ajustes import leer_general
 from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import telefono_texto
+from nido_aguila.servicios.texto import cuenta, plural
 from nido_aguila.servicios.tiempo import de_iso, fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.comun import (CampoFecha, Navegador, ajustar_columnas, aviso, barra, boton, caja_pestana, celda,
@@ -251,8 +252,18 @@ class PestanaEnviar(QWidget):
             self.tabla.setItem(i, 1, celda(", ".join(h.split()[0] for h in a.hijos), ayuda="\n".join(a.hijos)))
             self.tabla.setItem(i, 2, celda(formato(a.total), derecha=True, color=color))
             self.tabla.setItem(i, 3, celda(fecha_corta(a.vence)))
-            self.tabla.setItem(i, 4, celda(_cuando(a.ultimo, al) or "—", color=VERDE if a.ya_avisado else SUAVE))
+            if a.ya_avisado:
+                self.tabla.setItem(i, 4, celda(_cuando(a.ultimo, al) or "Avisado", estado="vigente"))
+            else:
+                self.tabla.setItem(i, 4, celda(_cuando(a.ultimo, al) or "—", color=SUAVE))
         ajustar_columnas(self.tabla, maximos={0: 260, 1: 200})
+        if lista and not mostrar:
+            self.tabla.poner_vacio("Ya se les avisó a todas las familias.",
+                                   "Quita «Ocultar a los ya avisados» para ver la lista completa.",
+                                   icono_="circle-check", color=VERDE)
+        else:
+            self.tabla.poner_vacio("Nadie tiene pagos por vencer en esos días." if recordatorio
+                                   else "Nadie tiene pagos vencidos.", icono_="circle-check", color=VERDE)
         self.tabla.setCurrentCell(-1, -1)
         self.tabla.blockSignals(False)
         n = len(lista)
@@ -260,8 +271,10 @@ class PestanaEnviar(QWidget):
             self.resumen.setText("Nadie tiene pagos por vencer en esos días." if recordatorio
                                  else "Nadie tiene pagos vencidos.")
         else:
-            self.resumen.setText(f"{n} familia{'s' if n != 1 else ''} · {formato(sum(a.total for a in lista))} · "
-                                 f"faltan {len(por_avisar)} por avisar")
+            faltan = len(por_avisar)
+            self.resumen.setText(f"{cuenta(n, 'familia')} · {formato(sum(a.total for a in lista))} · "
+                                 + (f"{plural(faltan, 'falta', 'faltan')} {faltan} por avisar" if faltan
+                                    else "ya se les avisó a todas"))
         fila = self._fila_siguiente(elegir)
         if fila is not None:
             self.tabla.selectRow(fila)
@@ -360,6 +373,7 @@ class PestanaGrupo(QWidget):
             self.tabla.setItem(i, 1, celda(" ".join(m.mensaje.split()), ayuda=m.mensaje))
             self.tabla.setItem(i, 2, celda(m.usuario))
         ajustar_columnas(self.tabla, extra=20, maximos={1: 230})
+        self.tabla.poner_vacio("Todavía no se ha mandado nada al grupo.", icono_="message-circle")
 
     def _abrir(self) -> None:
         try:
@@ -457,8 +471,13 @@ class PestanaCumpleanos(QWidget):
             self.tabla.setItem(i, 1, celda(c.jugador, color=es_hoy, ayuda=f"Categoría {c.categoria}"))
             self.tabla.setItem(i, 2, celda(str(c.edad)))
             self.tabla.setItem(i, 3, celda(c.tutor, ayuda=telefono_texto(c.telefono)))
-            self.tabla.setItem(i, 4, celda(_cuando(c.felicitado, al) or "—", color=VERDE if c.felicitado else SUAVE))
+            if c.felicitado:
+                self.tabla.setItem(i, 4, celda(_cuando(c.felicitado, al) or "Felicitado", estado="vigente"))
+            else:
+                self.tabla.setItem(i, 4, celda("—", color=SUAVE))
         ajustar_columnas(self.tabla, extra=20, maximos={1: 190, 3: 170})
+        self.tabla.poner_vacio("No hay cumpleaños en esos días.", "Elige más días arriba para ver los que siguen.",
+                               icono_="cake")
         fila = next((i for i, c in enumerate(lista) if c.jugador_id == antes), -1)
         if fila < 0:                                   # el primero de hoy que falta por felicitar
             fila = next((i for i, c in enumerate(lista) if c.fecha == al and not c.felicitado), -1)
@@ -559,8 +578,9 @@ class PestanaEnviados(QWidget):
             self.tabla.setItem(i, 3, celda(formato(a.total), derecha=True))
             self.tabla.setItem(i, 4, celda(a.usuario))
         ajustar_columnas(self.tabla, maximos={2: 240})
-        n = len(lista)
-        self.resumen.setText(f"{n} aviso{'s' if n != 1 else ''}")
+        self.resumen.setText(cuenta(len(lista), "aviso"))
+        self.tabla.poner_vacio("No se mandaron avisos en esas fechas.", "Cambia las fechas de arriba.",
+                               icono_="search")
         self.texto.setPlainText("")
 
     def _elegir(self) -> None:
@@ -678,7 +698,7 @@ class PaginaAvisos(QWidget):
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
         encabezado(caja, "Avisos por WhatsApp",
-                   "Cobranza por familia, avisos al grupo general y felicitaciones de cumpleaños.", "avisos")
+                   "Cobranza por familia, avisos al grupo general y felicitaciones de cumpleaños.")
         self.pestanas = QTabWidget()
         self.enviar = PestanaEnviar(con, sesion, nav)
         self.general = PestanaGrupo(con, sesion)

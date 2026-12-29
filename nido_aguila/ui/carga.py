@@ -28,7 +28,7 @@ class PaginaCarga(QWidget):
         self.cargada = False
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Carga masiva", "Registra a muchos jugadores y a sus tutores de una vez, desde Excel.", "carga")
+        encabezado(caja, "Carga masiva", "Registra a muchos jugadores y a sus tutores de una vez, desde Excel.")
         caja.setSpacing(12)
 
         caja.addWidget(paso(1, "Descarga la plantilla y llénala en Excel"))
@@ -115,7 +115,7 @@ class PaginaCarga(QWidget):
         partes = [("Se cargaron " if self.cargada else "Listos: ") + _n(nuevos, "jugador", "jugadores")
                   + f" y {_n(r.tutores_nuevos, 'tutor nuevo', 'tutores nuevos')}"]
         if ya:
-            partes.append(f"{ya} ya registrado{'s' if ya != 1 else ''}")
+            partes.append(f"{_n(ya, 'ya registrado', 'ya registrados')}")
         if problemas:
             partes.append(f"{problemas} con problemas")
         self.resumen.setText(f"{r.archivo} · " + " · ".join(partes))

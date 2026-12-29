@@ -257,7 +257,7 @@ def aviso_usb(con: sqlite3.Connection, hoy: date | None = None) -> str:
     """Texto para el inicio si hace falta copiar a la USB; vacío si todo está bien."""
     hoy = hoy or _ahora().date()
     if not usb_configurada(con):
-        return ("Todavía no hay USB de respaldos. Conecta una USB y márcala en Ajustes → Respaldos: así una copia "
+        return ("Todavía no hay USB de respaldos. Conecta una USB y márcala en «Respaldos»: así una copia "
                 "de los datos queda fuera de esta computadora.")
     ultima = ultima_copia_usb(con)
     if ultima is None:

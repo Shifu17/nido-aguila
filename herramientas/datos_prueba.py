@@ -4,6 +4,10 @@ Uso:
     .venv\Scripts\python herramientas\datos_prueba.py                 # en %LOCALAPPDATA%\NidoAguila-pruebas
     .venv\Scripts\python herramientas\datos_prueba.py <carpeta>
     .venv\Scripts\python herramientas\datos_prueba.py --abrir         # crea los datos y abre el programa con ellos
+    .venv\Scripts\python herramientas\datos_prueba.py <carpeta> --cantidad 200   # 0, 1 o más jugadores (todos ficticios)
+
+Con --cantidad 0 solo quedan los usuarios y los ajustes; con 1, un jugador sin mensualidades generadas; con más
+de 10, las 10 de siempre y el resto en familias inventadas con pagos al azar (siempre los mismos).
 
 Para volver a abrir el programa con esos datos después (PowerShell):
     $env:NIDO_CARPETA = "$env:LOCALAPPDATA\NidoAguila-pruebas"; .venv\Scripts\python -m nido_aguila
@@ -13,6 +17,7 @@ Usuarios: oscar / secreta1 (administrador) y maria / cajera1 (cajero).
 from __future__ import annotations
 
 import os
+import random
 import subprocess
 import sys
 from datetime import date
@@ -38,7 +43,14 @@ FAMILIAS = [
 ]
 
 
-def crear(carpeta: Path) -> None:
+NOMBRES = ["Luis", "Sofía", "Mateo", "Valeria", "Diego", "Camila", "Iker", "Regina", "Emiliano", "Ximena",
+           "Santiago", "Renata", "Leonardo", "Natalia", "Sebastián", "Daniela", "Andrés", "Mariana", "Gael", "Paula"]
+APELLIDOS = ["García", "Hernández", "Martínez", "Rodríguez", "Treviño", "Garza", "Cantú", "Salinas", "Villarreal",
+             "Flores", "Ramos", "Castillo", "Aguilar", "Morales", "Ortiz", "Rivera", "Mendoza", "Vargas"]
+TUTORES = ["Ana", "José", "Marta", "Ricardo", "Laura", "Fernando", "Patricia", "Jorge", "Claudia", "Raúl"]
+
+
+def crear(carpeta: Path, cantidad: int | None = None) -> None:
     if (carpeta / "club.db").exists():
         sys.exit(f"Ya hay datos en {carpeta}. Borra esa carpeta o elige otra para crear datos nuevos.")
     if carpeta.resolve() == CARPETA_REAL.resolve():
@@ -60,6 +72,15 @@ def crear(carpeta: Path) -> None:
     ajustes.guardar_general(con, admin, "Club Nido Águila", 5, 3, "Calle Laguna 245, Col. Las Águilas, Saltillo",
                             "844 410 2030")
     ajustes.guardar_descuentos_hermanos(con, admin, [(2, 1000), (3, 1500)])
+    if cantidad is not None and cantidad <= 1:
+        if cantidad == 1:
+            tutor = jug.guardar_tutor(con, admin, jug.Tutor(None, "Ana López Ramírez", "8441234567",
+                                                            consentimiento_fecha="2026-09-01"))
+            jug.inscribir_jugador(con, admin, tutor, "Luis López Ramírez", date(2015, 3, 4),
+                                  fecha_alta=date(2026, 9, 1))
+        con.close()
+        print(f"Datos de prueba creados en {carpeta}: {cantidad} jugador{'' if cantidad == 1 else 'es'}.")
+        return
 
     # Familias y jugadores, todos inscritos desde septiembre
     alta = date(2026, 9, 1)
@@ -73,6 +94,9 @@ def crear(carpeta: Path) -> None:
         for nombre, nacimiento, es_femenil in hijos:
             ids[nombre] = jug.inscribir_jugador(con, admin, tutores[tutor], nombre, nacimiento,
                                                 femenil if es_femenil else None, fecha_alta=alta)
+
+    if cantidad is not None and cantidad > len(ids):
+        _familias_inventadas(con, admin, jug, cantidad - len(ids), alta)
 
     cg.asignar_beca(con, admin, ids["Leonardo Ríos Cantú"], 5000, "Buen promedio escolar", "2026-09")
     ficha_medica.guardar_ficha(con, admin, ids["Luis López Ramírez"], ficha_medica.Ficha(
@@ -94,6 +118,18 @@ def crear(carpeta: Path) -> None:
         if abono_final is not None:
             abonos[adeudos[-1].id] = abono_final
         cobros.cobrar(con, por, tutores[tutor], abonos, metodo, referencia)
+
+    if cantidad is not None and cantidad > 10:                            # las inventadas pagan al azar
+        azar = random.Random(17)
+        for r in jug.listar_tutores(con):
+            t = r.tutor
+            if t.nombre in tutores or t.id is None:
+                continue
+            adeudos = cobros.adeudos_de_tutor(con, t.id)
+            cuantos = azar.choice([0, 1, 2, len(adeudos), len(adeudos)])
+            if adeudos and cuantos:
+                cobros.cobrar(con, azar.choice([admin, cajera]), t.id,
+                              {c.id: c.saldo for c in adeudos[:cuantos]}, "efectivo")
 
     pagar("Ana López Ramírez", 6)                                         # sep y oct de los tres
     pagar("Ana López Ramírez", 3, abono_final=20000, por=cajera)          # nov: dos completos y un abono
@@ -124,14 +160,37 @@ def crear(carpeta: Path) -> None:
     con.close()
 
     print(f"Datos de prueba creados en {carpeta}")
-    print(f"  {len(ids)} jugadores en {len(tutores)} familias, mensualidades de septiembre a hoy, cobros y adeudos.")
+    total = max(len(ids), cantidad or 0)
+    print(f"  {total} jugadores, mensualidades de septiembre a hoy, cobros y adeudos.")
     print("  Usuarios: oscar / secreta1 (administrador) y maria / cajera1 (cajero).")
 
 
+def _familias_inventadas(con, admin, jug, faltan: int, alta: date) -> None:
+    """Familias de 1 a 3 hijos con nombres combinados (ficticios) hasta completar `faltan` jugadores."""
+    azar = random.Random(7)
+    n = 0
+    while faltan > 0:
+        apellido, materno = APELLIDOS[n % len(APELLIDOS)], APELLIDOS[(n * 7 + 3) % len(APELLIDOS)]
+        tutor = jug.guardar_tutor(con, admin, jug.Tutor(
+            None, f"{TUTORES[n % len(TUTORES)]} {apellido} {materno}", f"844{7000000 + n:07d}",
+            consentimiento_fecha="2026-09-01" if n % 4 else None))
+        for _ in range(min(faltan, azar.choice([1, 1, 2, 3]))):
+            nacimiento = date(azar.randint(2011, 2017), azar.randint(1, 12), azar.randint(1, 28))
+            jug.inscribir_jugador(con, admin, tutor, f"{azar.choice(NOMBRES)} {apellido} {materno}", nacimiento,
+                                  fecha_alta=alta)
+            faltan -= 1
+        n += 1
+
+
 def main() -> None:
+    cantidad: int | None = None
     argumentos = [a for a in sys.argv[1:] if a != "--abrir"]
+    if "--cantidad" in argumentos:
+        i = argumentos.index("--cantidad")
+        cantidad = int(argumentos[i + 1])
+        del argumentos[i:i + 2]
     carpeta = Path(argumentos[0]).resolve() if argumentos else CARPETA_PRUEBAS
-    crear(carpeta)
+    crear(carpeta, cantidad)
     if "--abrir" in sys.argv:
         entorno = dict(os.environ, NIDO_CARPETA=str(carpeta), NIDO_SIN_ACTUALIZAR="1")
         subprocess.Popen([sys.executable, "-m", "nido_aguila"], env=entorno,

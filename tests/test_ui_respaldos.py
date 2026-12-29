@@ -65,10 +65,10 @@ def test_restaurar_desde_la_lista(con, admin, mensajes):
 def test_ventana_vuelve_al_login_al_restaurar(con, admin, mensajes):
     v = VentanaPrincipal(con, admin)
     v.ir("respaldos")
-    assert v.ajustes.pestanas.currentWidget() is v.ajustes.respaldos
-    v.ajustes.respaldos._ahora()
-    v.ajustes.respaldos.tabla.selectRow(0)
-    v.ajustes.respaldos._restaurar()
+    assert v.paginas.currentWidget() is v.respaldos
+    v.respaldos.respaldos._ahora()
+    v.respaldos.respaldos.tabla.selectRow(0)
+    v.respaldos.respaldos._restaurar()
     assert v.cerrar_sesion_pedido
 
 
@@ -83,6 +83,16 @@ def test_aviso_de_usb_en_el_inicio(con, admin, cajero):
         def avisar_a(self, tutor_id): ...
         def ver_bajas(self): ...
         def ver_cumpleanos(self): ...
+
+        def ver_activos(self): ...
+
+        def nuevo_jugador(self): ...
+
+        def ver_reporte(self, clave, desde, hasta): ...
+
+        def ver_recibos(self): ...
+
+        def ver_cobranza(self, tipo): ...
 
     nav = Nav()
     p = ui_inicio.PaginaInicio(con, admin, nav)

@@ -359,7 +359,7 @@ def main() -> None:
     respaldo.crear(con, "manual")
     respaldo.marcar_usb(con, admin, usb)
     v.ir("respaldos")
-    v.ajustes.respaldos.cargar()
+    v.respaldos.respaldos.cargar()
     guardar(v, salida, "52_respaldos")
     guardar(ui_resp.DialogoUsb(v, [usb]), salida, "53_elegir_usb")
     buscador = ui_resp.BuscadorActualizaciones()     # sin iniciar: no usa la red

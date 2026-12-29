@@ -26,7 +26,18 @@ TARJETA = "#ffffff"
 TEXTO = "#1b2533"
 SUAVE = "#566173"           # texto secundario (contraste de 6 a 1 sobre blanco)
 BORDE = "#dde2ea"
-VERDE = "#1e8e5a"
+VERDE = "#17784b"           # pagado, listo (contraste de 5.5 a 1 sobre blanco)
+DESHABILITADO = "#7d8796"   # texto de botones y campos que no se pueden usar todavía
+MENU_TEXTO = "#c9d3e3"      # opciones de la barra lateral
+MENU_GRUPO = "#9fb0cc"      # «DÍA A DÍA», «ADMINISTRACIÓN», «SISTEMA»
+
+# Estado con color Y texto (nunca solo color): la clave es la de los servicios, el texto lo ponen ellos.
+COLOR_ESTADO = {
+    "pagado": VERDE, "entregado": VERDE, "bien": VERDE, "vigente": VERDE, "activo": VERDE,
+    "pendiente": NARANJA, "por_vencer": NARANJA, "abonado": NARANJA, "prestado": NARANJA,
+    "vencido": ROJO, "falta": ROJO, "baja": ROJO, "sin": ROJO,
+    "cancelado": SUAVE, "inactivo": SUAVE,
+}
 
 
 def sin_gato(color: str) -> str:

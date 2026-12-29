@@ -16,6 +16,7 @@ from nido_aguila.servicios.cargos import Cargo
 from nido_aguila.servicios.dinero import a_centavos, formato
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import normalizar, telefono_texto
+from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.comun import (CampoDinero, CampoFecha, Formulario, Navegador, ajustar_columnas, aviso, barra,
@@ -140,7 +141,7 @@ class PestanaCobrar(QWidget):
         caja.setContentsMargins(0, 0, 0, 0)
         caja.setSpacing(10)
         self.titulo_familias = etiqueta("", "titulo2")
-        elegir = boton("Cobrar a esta familia", "primario")
+        self.elegir = elegir = boton("Cobrar a esta familia", "primario")
         elegir.clicked.connect(self._elegir_familia)
         fila = QHBoxLayout()
         fila.addWidget(self.titulo_familias, 1)
@@ -148,6 +149,7 @@ class PestanaCobrar(QWidget):
         caja.addLayout(fila)
         self.tabla_familias = tabla(["Tutor", "Hijos", "Teléfono", "Debe", "Ya venció", "Desde"])
         self.tabla_familias.doubleClicked.connect(lambda _i: self._elegir_familia())
+        self.tabla_familias.setToolTip("Doble clic para cobrarle a esa familia")
         caja.addWidget(self.tabla_familias, 1)
         return w
 
@@ -178,7 +180,7 @@ class PestanaCobrar(QWidget):
         self.perdonar.setToolTip("Cancela con motivo el recargo elegido. Solo administradores.")
         self.perdonar.clicked.connect(self._perdonar)
         izquierda.addLayout(barra(todo, vencido, nada, self.perdonar))
-        self.tabla = tabla(["Jugador", "Concepto", "Vence", "Saldo", "A pagar"])
+        self.tabla = tabla(["Jugador", "Concepto", "Vence", "Saldo", "A pagar"], ordenable=False)  # se edita por renglón
         self.tabla.horizontalHeader().setStretchLastSection(False)
         self.tabla.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.tabla.verticalHeader().setDefaultSectionSize(42)
@@ -249,9 +251,16 @@ class PestanaCobrar(QWidget):
             t.setItem(i, 5, celda(fecha_corta(a.desde)))
         ajustar_columnas(t, maximos={0: 300, 1: 260})
         n = len(lista)
-        self.titulo_familias.setText(
-            f"{n} familia{'s' if n != 1 else ''} con adeudo · {formato(sum(a.saldo for a in lista))}" if n else
-            "Ninguna familia con adeudo coincide." if buscado else "Nadie debe nada.")
+        if buscado:
+            t.poner_vacio("Ninguna familia con adeudo coincide con lo que escribiste.",
+                          "Elige al tutor en la lista de arriba para cobrarle aunque no deba nada vencido.",
+                          icono_="search")
+        else:
+            t.poner_vacio("Nadie debe nada.", "Cuando generes las mensualidades, aquí aparecen las familias.",
+                          icono_="circle-check", color=VERDE)
+        self.titulo_familias.setText(f"{cuenta(n, 'familia')} con adeudo · {formato(sum(a.saldo for a in lista))}"
+                                     if n else "Familias con adeudo")
+        self.elegir.setEnabled(n > 0)
 
     def _elegir_familia(self) -> None:
         a = dato_seleccionado(self.tabla_familias)
@@ -289,15 +298,16 @@ class PestanaCobrar(QWidget):
         self.tabla.setRowCount(len(self.adeudos))
         for i, c in enumerate(self.adeudos):
             vencido = c.estado() == "vencido"
-            marca = celda(f"{c.jugador}", dato=c)
+            marca = celda(" ".join(c.jugador.split()[:2]), dato=c, ayuda=c.jugador)     # nombre y apellido
             marca.setFlags(marca.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             marca.setCheckState(Qt.CheckState.Unchecked)
             self.tabla.setItem(i, 0, marca)
-            detalle = c.descripcion + (f" (abonado {formato(c.abonado)})" if c.abonado else "")
+            detalle = c.descripcion + (f"\nYa abonó {formato(c.abonado)}" if c.abonado else "")
             self.tabla.setItem(i, 1, celda(detalle, ayuda="\n".join(x for x in (detalle, c.motivo_descuento) if x),
                                            color=NARANJA if c.recargo else ""))
-            self.tabla.setItem(i, 2, celda(("Venció " if vencido else "") + fecha_corta(c.vence),
-                                           color=ROJO if vencido else ""))
+            self.tabla.setItem(i, 2, celda(("Venció " if vencido else "Vence ") + fecha_corta(c.vence),
+                                           estado="vencido" if vencido else "pendiente",
+                                           ayuda="Ya pasó su fecha de pago" if vencido else "Todavía está a tiempo"))
             self.tabla.setItem(i, 3, celda(formato(c.saldo), derecha=True, color=ROJO if vencido else ""))
             campo = CampoDinero()
             campo.setText("")
@@ -310,6 +320,11 @@ class PestanaCobrar(QWidget):
         if tutor_id:
             total = sum(c.saldo for c in self.adeudos)
             self.adeudo.setText(f"Debe {formato(total)}" if total else "Sin adeudos")
+            self.tabla.poner_vacio("Esta familia no debe nada.",
+                                   "Para cobrarle algo nuevo (uniforme, torneo…), agrégalo en su estado de cuenta.",
+                                   "Estado de cuenta" if self.nav is not None else "",
+                                   (lambda: self._saltar("cuenta")) if self.nav is not None else None,
+                                   "circle-check", VERDE)
         else:
             self.adeudo.setText("")
         self.monto_repartir.setText("")
@@ -579,16 +594,18 @@ class PestanaRecibos(QWidget):
             self.tabla.setItem(i, 5, celda(formato(r.total), derecha=True, color=gris))
             self.tabla.setItem(i, 6, celda(r.cobro, color=gris))
             if r.cancelado:
-                self.tabla.setItem(i, 7, celda(f"Cancelado: {r.motivo_cancelacion}", color=ROJO,
+                self.tabla.setItem(i, 7, celda(f"Cancelado: {r.motivo_cancelacion}", estado="vencido",
                                                ayuda=f"{r.motivo_cancelacion}\nCanceló {r.cancelado_por} el "
                                                      f"{fecha_corta(r.fecha_cancelacion)}"))
             else:
-                self.tabla.setItem(i, 7, celda("Vigente", color=VERDE))
+                self.tabla.setItem(i, 7, celda("Vigente", estado="vigente"))
         ajustar_columnas(self.tabla, maximos={2: 220, 3: 200, 4: 220})
         vigentes = [r for r in lista if not r.cancelado]
-        texto = f"{len(vigentes)} recibo{'s' if len(vigentes) != 1 else ''} · {formato(cobros.total_cobrado(lista))}"
+        texto = f"{cuenta(len(vigentes), 'recibo')} · {formato(cobros.total_cobrado(lista))}"
         if len(lista) > len(vigentes):
-            texto += f" · {len(lista) - len(vigentes)} cancelado{'s' if len(lista) - len(vigentes) != 1 else ''}"
+            texto += f" · {cuenta(len(lista) - len(vigentes), 'cancelado')}"
+        self.tabla.poner_vacio("No hay recibos con esos datos.",
+                               "Cambia las fechas o borra lo que escribiste en la búsqueda.", icono_="search")
         self.resumen.setText(texto)
 
     def _elegido(self) -> cobros.Recibo | None:
@@ -620,7 +637,7 @@ class PaginaCobro(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Cobrar", "Elige a la familia, marca lo que paga y entrega su recibo.", "cobro")
+        encabezado(caja, "Cobrar", "Elige a la familia, marca lo que paga y entrega su recibo.")
         self.pestanas = QTabWidget()
         self.cobrar = PestanaCobrar(con, sesion, nav)
         self.recibos = PestanaRecibos(con, sesion)

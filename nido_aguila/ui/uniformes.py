@@ -11,12 +11,13 @@ from nido_aguila.servicios import uniformes as uni
 from nido_aguila.servicios.ajustes import leer_general
 from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.errores import ErrorUsuario
+from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import fecha_corta
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.cargos import SelectorJugador
 from nido_aguila.ui.comun import (CampoDinero, Formulario, Navegador, ajustar_columnas, aviso, barra, boton,
                                   caja_pestana, celda, confirmar, dato_seleccionado, encabezado, error, etiqueta,
-                                  tabla)
+                                  segun_seleccion, tabla)
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
 
 
@@ -146,19 +147,36 @@ class PestanaPedidos(QWidget):
         self.resumen.setWordWrap(False)
         fila.addWidget(self.resumen)
         caja.addLayout(fila)
-        nuevo, entregar, cobrar = boton("Nuevo pedido", "primario"), boton("Entregar"), boton("Cobrar")
+        nuevo, entregar, cobrar = boton("Nuevo pedido", "primario", "shirt"), boton("Entregar"), boton("Cobrar")
+        entregar.setToolTip("Marca como entregado el pedido elegido")
+        cobrar.setToolTip("Lleva a «Cobrar» con la familia del pedido elegido")
         nuevo.clicked.connect(self._nuevo)
         entregar.clicked.connect(self._entregar)
         cobrar.clicked.connect(self._cobrar)
         botones: list[QWidget] = [nuevo, entregar, cobrar]
+        cancelar: QPushButton | None = None
         if sesion.es_admin:
             cancelar = boton("Cancelar pedido", "peligro")
+            cancelar.setToolTip("Cancela con motivo el pedido elegido y su cargo")
             cancelar.clicked.connect(self._cancelar)
             botones.append(cancelar)
         caja.addLayout(barra(*botones))
         self.tabla = tabla(["Jugador", "Prenda", "Talla", "Piezas", "Núm.", "Importe", "Debe", "Pedido", "Estado"])
         self.tabla.doubleClicked.connect(lambda _i: self._entregar())
         caja.addWidget(self.tabla, 1)
+        def vivo(x: object) -> bool:
+            return isinstance(x, uni.Pedido) and x.estado != "cancelado"
+
+        def por_entregar(x: object) -> bool:
+            return isinstance(x, uni.Pedido) and x.estado == "pendiente"
+
+        def debe(x: object) -> bool:
+            return isinstance(x, uni.Pedido) and x.estado != "cancelado" and not x.pagado
+
+        self._revisar = [segun_seleccion(self.tabla, entregar, cuando=por_entregar),
+                         segun_seleccion(self.tabla, cobrar, cuando=debe)]
+        if cancelar is not None:
+            self._revisar.append(segun_seleccion(self.tabla, cancelar, cuando=vivo))
         self.cargar()
 
     def cargar(self, *_args) -> None:
@@ -171,20 +189,32 @@ class PestanaPedidos(QWidget):
             self.tabla.setItem(i, 3, celda(str(p.cantidad), derecha=True))
             self.tabla.setItem(i, 4, celda(p.numero_playera))
             self.tabla.setItem(i, 5, celda(formato(p.importe), derecha=True))
-            debe = "" if p.estado == "cancelado" else ("Pagado" if p.pagado else formato(p.saldo))
-            self.tabla.setItem(i, 6, celda(debe, derecha=True, color=VERDE if p.pagado else ROJO))
+            if p.estado == "cancelado":
+                self.tabla.setItem(i, 6, celda(""))
+            elif p.pagado:
+                self.tabla.setItem(i, 6, celda("Pagado", estado="pagado", orden=0))
+            else:
+                self.tabla.setItem(i, 6, celda(formato(p.saldo), derecha=True, color=ROJO, orden=p.saldo))
             self.tabla.setItem(i, 7, celda(fecha_corta(p.creado)))
             if p.estado == "entregado":
-                estado, color = f"Entregado el {fecha_corta(p.entregado)}", VERDE
+                estado, clave = f"Entregado el {fecha_corta(p.entregado)}", "entregado"
             elif p.estado == "cancelado":
-                estado, color = "Cancelado", SUAVE
+                estado, clave = "Cancelado", "cancelado"
             else:
-                estado, color = "Por entregar", NARANJA
-            self.tabla.setItem(i, 8, celda(estado, color=color, ayuda=p.cargo.motivo_cancelacion or ""))
-        ajustar_columnas(self.tabla, maximos={0: 240, 1: 200})
+                estado, clave = "Por entregar", "pendiente"
+            self.tabla.setItem(i, 8, celda(estado, estado=clave, ayuda=p.cargo.motivo_cancelacion or ""))
+        ajustar_columnas(self.tabla, extra=14, maximos={1: 200}, estirar=0)
         n = len(lista)
         piezas = sum(p.cantidad for p in lista)
-        self.resumen.setText(f"{n} pedido{'s' if n != 1 else ''} · {piezas} pieza{'s' if piezas != 1 else ''}")
+        self.resumen.setText(f"{cuenta(n, 'pedido')} · {cuenta(piezas, 'pieza')}")
+        if self.buscar.text().strip() or self.estado.currentIndex() > 0:
+            self.tabla.poner_vacio("Ningún pedido coincide con la búsqueda.", icono_="search")
+        else:
+            self.tabla.poner_vacio("Todavía no hay pedidos de uniforme.",
+                                   "Cada pedido crea su cargo: se cobra en «Cobrar», completo o en abonos.",
+                                   "Nuevo pedido", self._nuevo, "shirt")
+        for revisar in self._revisar:
+            revisar()
 
     def _elegido(self) -> uni.Pedido | None:
         p = dato_seleccionado(self.tabla)
@@ -274,7 +304,8 @@ class PestanaPorTalla(QWidget):
         ajustar_columnas(self.tabla, extra=48)
         self.tabla.setColumnWidth(3, self.tabla.columnWidth(3) + 48)
         total = sum(f.piezas for f in self.filas)
-        self.resumen.setText(f"{total} pieza{'s' if total != 1 else ''} por entregar")
+        self.resumen.setText(f"{cuenta(total, 'pieza')} por entregar")
+        self.tabla.poner_vacio("No hay uniformes por entregar.", icono_="circle-check", color=VERDE)
 
     def texto(self) -> str:
         return uni.lista_proveedor(leer_general(self.con).club_nombre, self.filas)
@@ -298,7 +329,7 @@ class PaginaUniformes(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Uniformes", "Pedidos con talla, cobro en abonos y entrega.", "uniformes")
+        encabezado(caja, "Uniformes", "Pedidos con talla, cobro en abonos y entrega.")
         self.pestanas = QTabWidget()
         self.pedidos = PestanaPedidos(con, sesion, nav)
         self.por_talla = PestanaPorTalla(con, sesion)

@@ -75,6 +75,21 @@ class NavFalso:
     def ver_cumpleanos(self) -> None:
         self.llamadas.append(("cumpleanos", None))
 
+    def ver_activos(self) -> None:
+        self.llamadas.append(("activos", None))
+
+    def nuevo_jugador(self) -> None:
+        self.llamadas.append(("nuevo_jugador", None))
+
+    def ver_reporte(self, clave: str, desde: date, hasta: date) -> None:
+        self.llamadas.append(("reporte", (clave, desde, hasta)))
+
+    def ver_recibos(self) -> None:
+        self.llamadas.append(("recibos", None))
+
+    def ver_cobranza(self, tipo: str) -> None:
+        self.llamadas.append(("cobranza", tipo))
+
 
 @pytest.fixture
 def club(con, admin) -> dict[str, int]:
@@ -205,7 +220,7 @@ def test_articulos_y_prestamos(con, admin, cajero, mensajes):
     prestamo = inv.prestamos(con)[0]
     dev = ui_util.DialogoDevolucion(None, con, cajero, prestamo)
     dev.devueltos.setValue(2)
-    assert dev.nota.text() == "Faltan 1: se darán de baja como «no se devolvió»."
+    assert dev.nota.text() == "Falta 1 pieza: se darán de baja como «no se devolvió»."
     dev._intentar()
     assert dev.faltaron == 1 and inv.obtener_articulo(con, balones).existencia == 5
     t.ver_devueltos.setChecked(True)

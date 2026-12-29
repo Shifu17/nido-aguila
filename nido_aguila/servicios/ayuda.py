@@ -26,13 +26,15 @@ _SOLO_ADMIN = "<p><i>Solo para administradores.</i></p>"
 
 TEMAS = [
     Tema("inicio", "Empezar: el trabajo de cada día", """
-<p>El menú de la izquierda está en dos grupos: <b>Día a día</b> (lo que se usa a cada rato) y
-<b>Administración</b>. En cualquier pantalla, <b>F1</b> o el botón «Ayuda» abre el tema de esa pantalla.</p>
+<p>El menú de la izquierda está en grupos: <b>Día a día</b> (lo que se usa a cada rato), <b>Administración</b>
+y, para administradores, <b>Sistema</b> (carga masiva, respaldos y ajustes). En cualquier pantalla, <b>F1</b> o el
+botón «Ayuda de esta pantalla» (abajo a la izquierda) abre el tema de esa pantalla.</p>
+<p>En las listas, un clic en el título de una columna las ordena (otro clic, al revés).</p>
 <h3>Lo de todos los días</h3>
 <ol>
-<li><b>Abre el programa</b> y revisa los avisos amarillos del Inicio: dicen si falta algo (mensualidades por generar,
-cumpleaños, bajas que deben, utilería baja, respaldo a la USB).</li>
-<li><b>Cobra</b> a quien llegue: botón «Cobrar» del menú.</li>
+<li><b>Abre el programa</b> y revisa «Pendientes» en el Inicio: van del más urgente al menos (mensualidades por
+generar, certificados, bajas que deben, respaldo a la USB, utilería baja, cumpleaños), cada uno con su botón.</li>
+<li><b>Cobra</b> a quien llegue: botón amarillo «Cobrar» arriba del Inicio o en el menú.</li>
 <li><b>Avisa</b> por WhatsApp a quien está por vencer o ya venció: botón «Avisos».</li>
 <li>Al terminar, saca tu <b>corte de caja</b> en «Reportes».</li>
 </ol>
@@ -45,10 +47,13 @@ Hasta generarlas no aparecen en los adeudos ni se pueden cobrar.</li>
 </ol>
 <h3>Qué dice el Inicio</h3>
 <ul>
-<li><b>Cobrado hoy / en el mes</b>: solo recibos vigentes (los cancelados no cuentan).</li>
-<li><b>Por cobrar</b>: lo que vence este mes y todavía se debe.</li>
+<li>Cada cifra abre su detalle con un clic («Ver detalle»).</li>
+<li><b>Cobrado hoy / del mes</b>: solo recibos vigentes (los cancelados no cuentan).</li>
+<li><b>Por cobrar del mes</b>: lo que vence este mes y todavía se debe. Si faltan mensualidades por generar, lo
+dice en naranja: esas todavía no cuentan.</li>
 <li><b>Vencido</b>: lo que ya pasó de su fecha, de cualquier mes.</li>
-<li>En las listas de familias, elige una y presiona «Cobrar» o «WhatsApp». Doble clic también abre el cobro.</li>
+<li><b>Adeudos</b>: elige «Vencidos» o «Próximos a vencer», una familia y presiona «Cobrar» o «WhatsApp». Doble
+clic también abre el cobro.</li>
 </ul>
 """),
     Tema("cobro", "Cobrar", """
@@ -247,7 +252,6 @@ renglón.</li>
 <li>«Conceptos»: la <b>mensualidad</b> (una sola para todos; cambiarla no altera lo ya generado), inscripción, uniformes, torneos y sus precios.</li>
 <li>«Documentos»: los papeles que se le piden a cada jugador.</li>
 <li>«Usuarios»: una cuenta por persona. El recibo y el corte dicen quién cobró.</li>
-<li>«Respaldos»: copias de los datos y la USB del club.</li>
 </ul>
 <p>Casi nada se borra: se desactiva, para no perder el historial.</p>
 """),
@@ -256,7 +260,7 @@ renglón.</li>
 <li>El programa se respalda solo al abrir y al cerrar.</li>
 <li>Conecta la <b>USB del club</b> por lo menos una vez a la semana: la copia se hace sola. Guárdala en un lugar
 seguro, porque lleva datos de menores.</li>
-<li>Para regresar a un respaldo, un administrador entra a «Ajustes», pestaña «Respaldos», y presiona «Restaurar…».</li>
+<li>Para regresar a un respaldo, un administrador entra a «Respaldos» (en el grupo «Sistema» del menú) y presiona «Restaurar…».</li>
 <li>Al abrir, el programa busca si hay una versión nueva, la instala y se vuelve a abrir solo. Si llevas prisa,
 presiona «Entrar sin esperar»: se instala al cerrar el programa.</li>
 </ul>

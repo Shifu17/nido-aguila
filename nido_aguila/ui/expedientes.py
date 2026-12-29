@@ -14,6 +14,7 @@ from nido_aguila.servicios import documentos
 from nido_aguila.servicios.ajustes import listar_categorias
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import FilaJugador
+from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.comun import (CampoFecha, ajustar_columnas, barra, boton, celda, confirmar,
@@ -45,7 +46,7 @@ class PanelDocumentos(QWidget):
         fila.addStretch()
         caja.addLayout(fila)
         self.entregado, self.adjuntar = boton("Marcar entregado", "primario"), boton("Adjuntar archivo…")
-        self.abrir, self.quitar = boton("Abrir archivo"), boton("Marcar como faltante")
+        self.abrir, self.quitar = boton("Abrir archivo"), boton("Marcar como faltante", "peligro")
         self.adjuntar.setToolTip("PDF, JPG o PNG de hasta 10 MB. El programa guarda su propia copia.")
         self.entregado.clicked.connect(lambda: self._registrar(None))
         self.adjuntar.clicked.connect(self._adjuntar)
@@ -62,7 +63,9 @@ class PanelDocumentos(QWidget):
     def cargar(self) -> None:
         elegido = self.tabla.currentRow()
         if self.fila is None:
-            self.nombre.setText("Elige un jugador de la lista.")
+            self.nombre.setText("")
+            self.tabla.poner_vacio("Elige un jugador de la lista.", "Aquí aparecen sus documentos.",
+                                   icono_="folder-open")
             self.tabla.setRowCount(0)
             self._botones()
             return
@@ -76,13 +79,15 @@ class PanelDocumentos(QWidget):
             d = suyos.get(t.id or 0)
             self.tabla.setItem(i, 0, celda(t.nombre, dato=t))
             if d is None:
-                self.tabla.setItem(i, 1, celda("Falta", color=ROJO))
+                self.tabla.setItem(i, 1, celda("Falta", estado="falta"))
             else:
-                self.tabla.setItem(i, 1, celda(f"Entregado {fecha_corta(d.entregado)}", color=VERDE,
+                self.tabla.setItem(i, 1, celda(f"Entregado {fecha_corta(d.entregado)}", estado="entregado",
                                                ayuda=f"Lo registró {d.usuario}" if d.usuario else ""))
             self.tabla.setItem(i, 2, celda("Escaneado" if d and d.archivo else "—",
                                            color="" if d and d.archivo else SUAVE))
         ajustar_columnas(self.tabla)
+        self.tabla.poner_vacio("No hay documentos que pedir.",
+                               "Un administrador los da de alta en «Ajustes», pestaña «Documentos».", icono_="inbox")
         if 0 <= elegido < len(tipos):
             self.tabla.selectRow(elegido)
         self._botones()
@@ -186,7 +191,7 @@ class PaginaDocumentos(QWidget):
         self.con, self.sesion = con, sesion
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Documentos", "Qué papeles entregó cada jugador y cuáles le faltan.", "documentos")
+        encabezado(caja, "Documentos", "Qué papeles entregó cada jugador y cuáles le faltan.")
         caja.setSpacing(12)
         cuerpo = QHBoxLayout()
         cuerpo.setSpacing(18)
@@ -249,13 +254,21 @@ class PaginaDocumentos(QWidget):
             self.tabla.setItem(i, 1, celda(f.categoria + (f" · {f.grupo}" if f.grupo else "")))
             self.tabla.setItem(i, 2, celda(f"{activos - len(d.faltan)} de {activos}"))
             faltan = ", ".join(d.faltan)
-            self.tabla.setItem(i, 3, celda(faltan or "Completo", color=ROJO if faltan else VERDE, ayuda=faltan))
-        ajustar_columnas(self.tabla, maximos={0: 240})
+            if faltan:
+                self.tabla.setItem(i, 3, celda(faltan, color=ROJO, ayuda=faltan, orden=len(d.faltan)))
+            else:
+                self.tabla.setItem(i, 3, celda("Completo", estado="entregado", orden=0))
+        ajustar_columnas(self.tabla, maximos={0: 240}, estirar=3)
+        if self.buscar.text().strip() or self.categoria.currentData() is not None or self.faltantes.isChecked():
+            self.tabla.poner_vacio("Ningún jugador coincide.", "Prueba con otra búsqueda o quita los filtros.",
+                                   icono_="search")
+        else:
+            self.tabla.poner_vacio("Todavía no hay jugadores inscritos.", icono_="users")
         self.tabla.setCurrentCell(elegida, 0 if elegida >= 0 else -1)
         self.tabla.blockSignals(False)
         incompletos = sum(1 for d in lista if d.faltan)
         n = len(lista)
-        self.contador.setText(f"{n} jugador{'es' if n != 1 else ''} · {incompletos} con documentos pendientes")
+        self.contador.setText(f"{cuenta(n, 'jugador')} · {incompletos} con documentos pendientes")
         if elegida < 0:
             self.panel.poner(None)
 

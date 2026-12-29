@@ -7,10 +7,11 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLineEdi
                                QTabWidget, QVBoxLayout, QWidget)
 
 from nido_aguila.servicios import inventario as inv
+from nido_aguila.servicios.texto import cuenta, plural
 from nido_aguila.servicios.tiempo import fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.comun import (CampoFecha, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana, celda,
-                                  dato_seleccionado, encabezado, etiqueta, tabla)
+                                  dato_seleccionado, encabezado, etiqueta, segun_seleccion, tabla)
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
 
 
@@ -151,7 +152,8 @@ class DialogoDevolucion(Formulario):
 
     def _nota(self) -> None:
         faltan = self.prestamo.cantidad - self.devueltos.value()
-        self.nota.setText(f"Faltan {faltan}: se darán de baja como «no se devolvió»." if faltan else "")
+        self.nota.setText(f"{plural(faltan, 'Falta', 'Faltan')} {cuenta(faltan, 'pieza')}: se darán de baja como "
+                          "«no se devolvió»." if faltan else "")
         self.nota.setVisible(bool(faltan))
 
     def guardar(self) -> bool | None:
@@ -222,14 +224,18 @@ class PestanaArticulos(QWidget):
                          ("Ajustar conteo", "", lambda: self._movimiento("ajuste")), ("Editar", "", self._editar)]
         acciones.append(("Historial", "", self._historial))
         botones = []
+        de_uno = []
         for texto, nombre, accion in acciones:
-            b = boton(texto, nombre)
+            b = boton(texto, nombre, "package" if texto == "Nuevo artículo" else "")
             b.clicked.connect(accion)
             botones.append(b)
+            if texto != "Nuevo artículo":
+                de_uno.append(b)          # entrada, préstamo, baja, conteo, editar e historial: de un artículo
         caja.addLayout(barra(*botones))
         self.tabla = tabla(["Artículo", "Existencia", "Prestadas", "En bodega", "Mínimo", "Estado", "Notas"])
         self.tabla.doubleClicked.connect(lambda _i: self._historial())
         caja.addWidget(self.tabla, 1)
+        self._revisar = segun_seleccion(self.tabla, *de_uno)
         self.cargar()
 
     def cargar(self, *_args) -> None:
@@ -242,20 +248,24 @@ class PestanaArticulos(QWidget):
             self.tabla.setItem(i, 3, celda(str(a.disponible), derecha=True))
             self.tabla.setItem(i, 4, celda(str(a.minimo) if a.minimo else "", derecha=True))
             if not a.activo:
-                estado, color = "Ya no se usa", SUAVE
+                estado, clave = "Ya no se usa", "inactivo"
             elif a.faltan:
-                estado, color = f"Faltan {a.faltan} para el mínimo", ROJO
+                estado, clave = f"{plural(a.faltan, 'Falta', 'Faltan')} {a.faltan} para el mínimo", "falta"
             else:
-                estado, color = "Bien", VERDE
-            self.tabla.setItem(i, 5, celda(estado, color=color))
+                estado, clave = "Bien", "bien"
+            self.tabla.setItem(i, 5, celda(estado, estado=clave))
             self.tabla.setItem(i, 6, celda(a.notas, ayuda=a.notas))
         ajustar_columnas(self.tabla, maximos={0: 260})
+        self.tabla.poner_vacio("Todavía no hay artículos de utilería.",
+                               "Registra balones, conos, petos… con su existencia y el mínimo que debe haber.",
+                               "Nuevo artículo" if self.sesion.es_admin else "",
+                               self._nuevo if self.sesion.es_admin else None, "package")
+        self._revisar()
         bajos = inv.bajo_minimo(self.con)
         self.alerta.setVisible(bool(bajos))
         self.alerta_texto.setText("Por debajo del mínimo: " + ", ".join(f"{a.nombre} (hay {a.existencia}, mínimo "
                                                                          f"{a.minimo})" for a in bajos))
-        n = len(lista)
-        self.resumen.setText(f"{n} artículo{'s' if n != 1 else ''}")
+        self.resumen.setText(cuenta(len(lista), "artículo"))
 
     def _elegido(self) -> inv.Articulo | None:
         a = dato_seleccionado(self.tabla)
@@ -309,6 +319,7 @@ class PestanaPrestamos(QWidget):
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
         devolver = boton("Registrar devolución", "primario")
+        devolver.setToolTip("Registra lo que regresaron del préstamo elegido")
         devolver.clicked.connect(self._devolver)
         self.ver_devueltos = QCheckBox("Mostrar devueltos")
         self.ver_devueltos.toggled.connect(self.cargar)
@@ -320,6 +331,8 @@ class PestanaPrestamos(QWidget):
         self.tabla = tabla(["Prestado", "Artículo", "Piezas", "A quién", "Devolver el", "Estado", "Notas"])
         self.tabla.doubleClicked.connect(lambda _i: self._devolver())
         caja.addWidget(self.tabla, 1)
+        self._revisar = segun_seleccion(self.tabla, devolver,
+                                        cuando=lambda x: isinstance(x, inv.Prestamo) and x.abierto)
         self.cargar()
 
     def cargar(self, *_args) -> None:
@@ -336,16 +349,20 @@ class PestanaPrestamos(QWidget):
                 completo = p.devueltos == p.cantidad
                 estado = f"Devuelto el {fecha_corta(p.devuelto)}" + ("" if completo else
                                                                       f" ({p.devueltos} de {p.cantidad})")
-                color = SUAVE if completo else ROJO
+                clave = "entregado" if completo else "falta"
             elif p.vencido(al):
-                estado, color = "Ya debió devolverse", ROJO
+                estado, clave = "Ya debió devolverse", "vencido"
             else:
-                estado, color = "Prestado", NARANJA
-            self.tabla.setItem(i, 5, celda(estado, color=color))
+                estado, clave = "Prestado", "prestado"
+            self.tabla.setItem(i, 5, celda(estado, estado=clave))
             self.tabla.setItem(i, 6, celda(p.notas, ayuda=p.notas))
         ajustar_columnas(self.tabla, maximos={1: 220, 3: 220})
         abiertos = sum(1 for p in lista if p.abierto)
-        self.resumen.setText(f"{abiertos} préstamo{'s' if abiertos != 1 else ''} sin devolver")
+        self.resumen.setText(f"{cuenta(abiertos, 'préstamo')} sin devolver")
+        self.tabla.poner_vacio("No hay préstamos sin devolver.",
+                               "Para prestar, elige el artículo en la pestaña «Artículos» y presiona «Prestar».",
+                               icono_="circle-check", color=VERDE)
+        self._revisar()
 
     def _devolver(self) -> None:
         p = dato_seleccionado(self.tabla)
@@ -371,7 +388,7 @@ class PaginaUtileria(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Utilería", "Existencias, préstamos y aviso cuando quedan menos del mínimo.", "utileria")
+        encabezado(caja, "Utilería", "Existencias, préstamos y aviso cuando quedan menos del mínimo.")
         self.pestanas = QTabWidget()
         self.articulos = PestanaArticulos(con, sesion)
         self.prestamos = PestanaPrestamos(con, sesion)

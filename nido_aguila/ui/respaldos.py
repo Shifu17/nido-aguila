@@ -1,4 +1,4 @@
-"""Respaldos (Ajustes → Respaldos) y actualizaciones del programa."""
+"""Respaldos (sección «Respaldos» del menú, solo administradores) y actualizaciones del programa."""
 from __future__ import annotations
 
 import sqlite3
@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QHBoxLayout, QPlainTextEdit,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QPlainTextEdit,
                                QProgressBar, QProgressDialog, QVBoxLayout, QWidget)
 
 from nido_aguila import __version__
@@ -17,7 +17,7 @@ from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.tiempo import fecha_corta
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.comun import (ajustar_columnas, aviso, barra, boton, caja_pestana, celda, confirmar,
-                                  dato_seleccionado, error, etiqueta, tabla)
+                                  dato_seleccionado, encabezado, error, etiqueta, tabla)
 from nido_aguila.ui.documentos import abrir_archivo
 
 
@@ -77,8 +77,8 @@ class PestanaRespaldos(QWidget):
             "se copian ahí: así los datos no se pierden aunque falle esta computadora.", "ayuda"))
         self.estado_usb = etiqueta("")
         caja.addWidget(self.estado_usb)
-        ahora, usb, restaurar = boton("Respaldar ahora", "primario"), boton("Elegir USB…"), boton("Restaurar…")
-        desde_archivo, abrir = boton("Restaurar desde un archivo…"), boton("Abrir carpeta")
+        ahora, usb, restaurar = boton("Respaldar ahora", "primario"), boton("Elegir USB…"), boton("Restaurar…", "peligro")
+        desde_archivo, abrir = boton("Restaurar desde un archivo…", "peligro"), boton("Abrir carpeta")
         ahora.clicked.connect(self._ahora)
         usb.clicked.connect(self._usb)
         restaurar.clicked.connect(self._restaurar)
@@ -88,6 +88,8 @@ class PestanaRespaldos(QWidget):
         caja.addLayout(barra(ahora, usb, restaurar, desde_archivo, abrir))
         self.tabla = tabla(["Fecha", "Tipo", "Tamaño", "Archivo"])
         self.tabla.doubleClicked.connect(self._restaurar)
+        self.tabla.poner_vacio("Todavía no hay respaldos.", "Se crean solos al abrir y al cerrar el programa.",
+                               "Respaldar ahora", self._ahora, "hard-drive")
         caja.addWidget(self.tabla, 1)
 
         caja.addWidget(etiqueta("Versión del programa", "titulo2"))
@@ -347,3 +349,25 @@ def buscar_al_abrir() -> bool:
     buscador = BuscadorActualizaciones()
     buscador.iniciar()
     return bool(DialogoBuscando(buscador).exec())
+
+
+class PaginaRespaldos(QWidget):
+    """Sección «Respaldos» del menú (solo administradores)."""
+
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion,
+                 al_restaurar: Callable[[], None] | None = None) -> None:
+        super().__init__()
+        self.setObjectName("pagina")
+        caja = QVBoxLayout(self)
+        encabezado(caja, "Respaldos", "Copias de los datos en esta computadora y en la USB del club.")
+        self.respaldos = PestanaRespaldos(con, sesion, al_restaurar)
+        marco = QFrame()
+        marco.setObjectName("tarjeta")
+        dentro = QVBoxLayout(marco)
+        dentro.setContentsMargins(0, 0, 0, 0)
+        dentro.addWidget(self.respaldos)
+        caja.addWidget(marco, 1)
+
+    def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
+        self.respaldos.cargar()
+        super().showEvent(evento)

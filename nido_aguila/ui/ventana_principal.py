@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow, QMenu, QPushButton, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLineEdit, QMainWindow, QMenu, QPushButton,
+                               QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from nido_aguila import __version__
+from nido_aguila.paleta import AMARILLO, MARINO, MENU_GRUPO, MENU_TEXTO
 from nido_aguila.recursos import ruta
 from nido_aguila.servicios import ajustes, respaldo, usuarios
 from nido_aguila.servicios.usuarios import Sesion
@@ -19,12 +21,13 @@ from nido_aguila.ui.busqueda import PaginaBusqueda
 from nido_aguila.ui.carga import PaginaCarga
 from nido_aguila.ui.cargos import PaginaCargos
 from nido_aguila.ui.cobro import PaginaCobro
-from nido_aguila.ui.comun import boton, confirmar, etiqueta, fila_logos
+from nido_aguila.ui.comun import boton, confirmar, etiqueta, fila_logos, icono
 from nido_aguila.ui.expedientes import PaginaDocumentos
 from nido_aguila.ui.inicio import PaginaInicio
 from nido_aguila.ui.jugadores import PaginaJugadores
 from nido_aguila.ui.login import mostrar_codigo
 from nido_aguila.ui.reportes import PaginaReportes
+from nido_aguila.ui.respaldos import PaginaRespaldos
 from nido_aguila.ui.uniformes import PaginaUniformes
 from nido_aguila.ui.utileria import PaginaUtileria
 
@@ -43,14 +46,15 @@ class VentanaPrincipal(QMainWindow):
         self.grupo = QButtonGroup(self)
         self.grupo.setExclusive(True)
         self.botones: dict[str, QPushButton] = {}
+        self.temas: dict[QWidget, str] = {}          # página → tema de la ayuda (F1)
 
         lateral = QWidget()
         lateral.setObjectName("barraLateral")
-        lateral.setFixedWidth(230)
+        lateral.setFixedWidth(236)
         menu = QVBoxLayout(lateral)
-        menu.setContentsMargins(14, 14, 14, 12)
-        menu.setSpacing(2)
-        menu.addWidget(fila_logos(ajustes.logos(con), 54, 12))
+        menu.setContentsMargins(14, 12, 14, 12)
+        menu.setSpacing(1)
+        menu.addWidget(fila_logos(ajustes.logos(con), 46, 12))
         nombre = etiqueta(club, "nombreClub")
         nombre.setAlignment(Qt.AlignmentFlag.AlignCenter)
         nombre.setWordWrap(True)
@@ -59,10 +63,11 @@ class VentanaPrincipal(QMainWindow):
         franja.setObjectName("franjaEscudo")
         franja.setFixedHeight(6)
         menu.addWidget(franja)
-        menu.addSpacing(6)
+        menu.addSpacing(8)
         self.buscador = QLineEdit()
         self.buscador.setObjectName("buscadorGlobal")
         self.buscador.setPlaceholderText("Buscar…  (Ctrl+B)")
+        self.buscador.addAction(icono("search", MENU_GRUPO), QLineEdit.ActionPosition.LeadingPosition)
         self.buscador.setClearButtonEnabled(True)
         self.buscador.setToolTip("Nombre, número de jugador, teléfono o folio")
         self.buscador.textChanged.connect(self._buscar)
@@ -82,41 +87,38 @@ class VentanaPrincipal(QMainWindow):
         self.avisos = PaginaAvisos(con, sesion, self)
         self.reportes = PaginaReportes(con, sesion)
         self.busqueda = PaginaBusqueda(con, sesion, self)
-        menu.addWidget(etiqueta("DÍA A DÍA", "grupoMenu"))
-        self._seccion(menu, "inicio", "Inicio", self.inicio)
-        self._seccion(menu, "cobro", "Cobrar", self.cobro)
-        self._seccion(menu, "avisos", "Avisos por WhatsApp", self.avisos)
-        self._seccion(menu, "jugadores", "Jugadores", self.jugadores)
-        self._seccion(menu, "documentos", "Documentos", self.documentos)
-        menu.addWidget(etiqueta("ADMINISTRACIÓN", "grupoMenu"))
-        self._seccion(menu, "cargos", "Mensualidades", self.cargos)
-        self._seccion(menu, "uniformes", "Uniformes", self.uniformes)
-        self._seccion(menu, "utileria", "Utilería", self.utileria)
-        self._seccion(menu, "reportes", "Reportes", self.reportes)
+        self._grupo_menu(menu, "Día a día")
+        self._seccion(menu, "inicio", "Inicio", self.inicio, "house")
+        self._seccion(menu, "cobro", "Cobrar", self.cobro, "hand-coins")
+        self._seccion(menu, "jugadores", "Jugadores", self.jugadores, "users")
+        self._seccion(menu, "avisos", "Avisos por WhatsApp", self.avisos, "message-circle")
+        self._grupo_menu(menu, "Administración")
+        self._seccion(menu, "cargos", "Mensualidades", self.cargos, "calendar-check")
+        self._seccion(menu, "uniformes", "Uniformes", self.uniformes, "shirt")
+        self._seccion(menu, "utileria", "Utilería", self.utileria, "package")
+        self._seccion(menu, "documentos", "Documentos", self.documentos, "folder-open")
+        self._seccion(menu, "reportes", "Reportes", self.reportes, "chart-column")
         self.paginas.addWidget(self.busqueda)
-        if sesion.es_admin:
+        self.temas[self.busqueda] = "inicio"
+        if sesion.es_admin:                          # carga, respaldos y ajustes: solo administradores
+            self._grupo_menu(menu, "Sistema")
             self.carga = PaginaCarga(con, sesion)
-            self._seccion(menu, "carga", "Carga masiva", self.carga)
-            self.ajustes = PaginaAjustes(con, sesion, self._despues_de_restaurar)
-            self._seccion(menu, "ajustes", "Ajustes", self.ajustes)
+            self._seccion(menu, "carga", "Carga masiva", self.carga, "file-spreadsheet")
+            self.respaldos = PaginaRespaldos(con, sesion, self._despues_de_restaurar)
+            self._seccion(menu, "respaldos", "Respaldos", self.respaldos, "hard-drive")
+            self.ajustes = PaginaAjustes(con, sesion)
+            self._seccion(menu, "ajustes", "Ajustes", self.ajustes, "settings")
         menu.addStretch()
 
-        quien = etiqueta(f"{sesion.nombre}\n{usuarios.ROLES[sesion.rol]}", "usuarioActual")
         self.ayuda: DialogoAyuda | None = None
-        ayuda = boton("?  Ayuda  (F1)", "botonAyuda")
-        ayuda.setToolTip("Guía paso a paso de la pantalla en la que estás")
+        ayuda = boton("Ayuda de esta pantalla", "botonAyuda")
+        ayuda.setIcon(icono("circle-help", AMARILLO))
+        ayuda.setIconSize(QSize(18, 18))
+        ayuda.setToolTip("Guía paso a paso de la pantalla en la que estás (F1)")
         ayuda.clicked.connect(lambda: self.mostrar_ayuda())
         menu.addWidget(ayuda)
-        menu.addWidget(quien)
-        cuenta = boton("Mi cuenta")
-        opciones = QMenu(cuenta)
-        opciones.addAction("Cambiar mi contraseña", self._mi_clave)
-        opciones.addAction("Código de recuperación nuevo", self._codigo)
-        cuenta.setMenu(opciones)
-        salir = boton("Cerrar sesión")
-        salir.clicked.connect(self._cerrar_sesion)
-        menu.addWidget(cuenta)
-        menu.addWidget(salir)
+        menu.addSpacing(8)
+        menu.addWidget(self._bloque_usuario())
         QShortcut(QKeySequence("F1"), self).activated.connect(lambda: self.mostrar_ayuda())
 
         centro = QWidget()
@@ -132,20 +134,72 @@ class VentanaPrincipal(QMainWindow):
         self.reloj_usb.timeout.connect(self._copiar_a_usb)
         self.reloj_usb.start(2 * 60 * 1000)
 
-    def _seccion(self, menu: QVBoxLayout, clave: str, texto: str, pagina: QWidget) -> None:
+    def _grupo_menu(self, menu: QVBoxLayout, texto: str) -> None:
+        if self.botones:
+            menu.addSpacing(6)
+        menu.addWidget(etiqueta(texto.upper(), "grupoMenu"))
+
+    def _bloque_usuario(self) -> QWidget:
+        """Quién tiene la sesión abierta, con «Mi cuenta» y «Cerrar sesión» a la mano."""
+        bloque = QFrame()
+        bloque.setObjectName("bloqueUsuario")
+        fila = QHBoxLayout(bloque)
+        fila.setContentsMargins(10, 8, 4, 8)
+        fila.setSpacing(8)
+        iniciales = "".join(p[0] for p in self.sesion.nombre.split()[:2]).upper() or "?"
+        avatar = etiqueta(iniciales, "avatar")
+        avatar.setWordWrap(False)
+        avatar.setFixedSize(34, 34)
+        avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        textos = QVBoxLayout()
+        textos.setSpacing(0)
+        self.nombre_usuario = etiqueta(self.sesion.nombre, "usuarioNombre")
+        self.rol_usuario = etiqueta(usuarios.ROLES[self.sesion.rol], "usuarioRol")
+        for e in (self.nombre_usuario, self.rol_usuario):    # una línea; si no cabe, termina en «…»
+            e.setWordWrap(False)
+            e.setToolTip(self.sesion.nombre)
+            e.setMinimumWidth(10)
+            e.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        textos.addWidget(self.nombre_usuario)
+        textos.addWidget(self.rol_usuario)
+        cuenta = QToolButton()
+        cuenta.setObjectName("botonCuenta")
+        cuenta.setIcon(icono("key-round", MENU_TEXTO))
+        cuenta.setToolTip("Mi cuenta: cambiar mi contraseña o crear un código de recuperación")
+        cuenta.setAccessibleName("Mi cuenta")
+        cuenta.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        cuenta.setCursor(Qt.CursorShape.PointingHandCursor)
+        opciones = QMenu(cuenta)
+        opciones.addAction("Cambiar mi contraseña", self._mi_clave)
+        opciones.addAction("Código de recuperación nuevo", self._codigo)
+        cuenta.setMenu(opciones)
+        self.boton_cuenta = cuenta
+        salir = QToolButton()
+        salir.setObjectName("botonCuenta")
+        salir.setIcon(icono("log-out", MENU_TEXTO))
+        salir.setToolTip("Cerrar sesión")
+        salir.setAccessibleName("Cerrar sesión")
+        salir.setCursor(Qt.CursorShape.PointingHandCursor)
+        salir.clicked.connect(self._cerrar_sesion)
+        fila.addWidget(avatar)
+        fila.addLayout(textos, 1)
+        fila.addWidget(cuenta)
+        fila.addWidget(salir)
+        return bloque
+
+    def _seccion(self, menu: QVBoxLayout, clave: str, texto: str, pagina: QWidget, nombre_icono: str) -> None:
         b = boton(texto)
+        b.setIcon(icono(nombre_icono, MENU_TEXTO, MARINO))
+        b.setIconSize(QSize(18, 18))
         b.setCheckable(True)
         indice = self.paginas.addWidget(pagina)
         b.clicked.connect(lambda: self.paginas.setCurrentIndex(indice))
         self.grupo.addButton(b)
         self.botones[clave] = b
+        self.temas[pagina] = clave
         menu.addWidget(b)
 
     def ir(self, clave: str) -> None:
-        if clave == "respaldos":
-            self.botones["ajustes"].click()
-            self.ajustes.pestanas.setCurrentWidget(self.ajustes.respaldos)
-            return
         self.botones[clave].click()
 
     # --- Buscador y saltos entre pantallas (los usan el inicio y el buscador) ---
@@ -200,12 +254,37 @@ class VentanaPrincipal(QMainWindow):
         pestana.categoria.setCurrentIndex(0)
         pestana.estado.setCurrentIndex(pestana.estado.findData("baja"))
 
+    def ver_activos(self) -> None:
+        self.ir("jugadores")
+        pestana = self.jugadores.jugadores
+        self.jugadores.pestanas.setCurrentWidget(pestana)
+        pestana.buscar.clear()
+        pestana.categoria.setCurrentIndex(0)
+        pestana.estado.setCurrentIndex(pestana.estado.findData("activo"))
+
+    def nuevo_jugador(self) -> None:
+        self.ver_activos()
+        self.jugadores.jugadores.inscribir()
+
+    def ver_reporte(self, clave: str, desde: date, hasta: date) -> None:
+        self.ir("reportes")
+        self.reportes.abrir(clave, desde, hasta)
+
+    def ver_recibos(self) -> None:
+        self.ir("cobro")
+        self.cobro.pestanas.setCurrentWidget(self.cobro.recibos)
+
+    def ver_cobranza(self, tipo: str) -> None:
+        self.ir("avisos")
+        self.avisos.mostrar(tipo)
+
     # --- Ayuda ---
 
     def mostrar_ayuda(self, clave: str | None = None) -> None:
         """Abre la guía (sin bloquear el programa) en el tema indicado o en el de la pantalla actual."""
         if clave is None:
-            clave = next((c for c, b in self.botones.items() if b.isChecked()), "problemas")
+            actual = self.paginas.currentWidget()
+            clave = self.temas.get(actual, "problemas") if actual is not None else "problemas"
         if self.ayuda is None:
             self.ayuda = DialogoAyuda(self)
         self.ayuda.ir(clave)

@@ -93,7 +93,7 @@ def test_abrir_whatsapp_registra_y_pasa_a_la_siguiente(con, admin, club, abierto
     assert avisos.historial(con)[0].mensaje == "Hola, mensaje cambiado a mano"
     # La familia queda marcada como avisada y se elige sola la siguiente
     assert p.editor.aviso is not None and p.editor.aviso.tutor_id != primero.tutor_id
-    assert "faltan 1 por avisar" in p.resumen.text()
+    assert "falta 1 por avisar" in p.resumen.text()
     fila_avisada = next(f for f in range(2) if texto(p, f, 0) == primero.tutor)
     assert texto(p, fila_avisada, 4) == "Hoy 10:00"
     p.ocultar.setChecked(True)

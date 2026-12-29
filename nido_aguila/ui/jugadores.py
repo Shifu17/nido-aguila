@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit,
-                               QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+                               QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from nido_aguila.servicios import ajustes, ficha_medica
 from nido_aguila.servicios import cargos as cg
@@ -15,15 +15,15 @@ from nido_aguila.servicios.ajustes import categoria_para_anio
 from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.privacidad import html_aviso
+from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import de_iso, edad, fecha_corta, hoy, iso, leer_fecha, sumar_anios
 from nido_aguila.servicios.usuarios import Sesion
-from nido_aguila.ui.comun import (CampoFecha, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana,
-                                  celda, confirmar, dato_seleccionado, encabezado, error, etiqueta, tabla)
+from nido_aguila.ui.comun import (CampoFecha, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana, celda,
+                                  confirmar, dato_seleccionado, encabezado, error, etiqueta, segun_seleccion, tabla)
 from nido_aguila.ui.documentos import abrir_archivo, guardar_pdf
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
 from nido_aguila.ui.expedientes import DialogoDocumentos
 
-COLOR_CERTIFICADO = {"sin": SUAVE, "vencido": ROJO, "por_vencer": NARANJA, "vigente": VERDE}
 
 
 def combo_categorias(con: sqlite3.Connection, automatica: bool, actual: int | None = None) -> QComboBox:
@@ -529,21 +529,28 @@ class PestanaJugadores(QWidget):
         filtros.addWidget(self.contador)
         caja.addLayout(filtros)
 
-        inscribir, editar = boton("Inscribir jugador", "primario"), boton("Editar")
-        baja, reingreso, historia = boton("Dar de baja"), boton("Reingreso"), boton("Historial")
-        inscribir.clicked.connect(self._inscribir)
+        inscribir, editar = boton("Inscribir jugador", "primario", "user-plus"), boton("Editar")
+        baja, reingreso, historia = boton("Dar de baja", "peligro"), boton("Reingreso"), boton("Historial")
+        baja.setToolTip("Da de baja al jugador elegido, con motivo y fecha")
+        reingreso.setToolTip("Vuelve a inscribir a un jugador dado de baja")
+        inscribir.clicked.connect(self.inscribir)
         editar.clicked.connect(self._editar)
         baja.clicked.connect(self._baja)
         reingreso.clicked.connect(self._reingreso)
         historia.clicked.connect(self._historial)
         papeles = boton("Documentos")
         papeles.clicked.connect(self._documentos)
-        botones: list[QWidget] = [inscribir, editar, papeles, baja, reingreso, historia]
+        botones: list[QPushButton] = [inscribir, editar, papeles, historia]
+        ficha: QPushButton | None = None
         if sesion.es_admin:
             ficha = boton("Ficha médica")
-            ficha.clicked.connect(self._ficha)
+            ficha.setToolTip("Datos médicos del jugador elegido (solo administradores; queda en la bitácora)")
             botones.append(ficha)
-        caja.addLayout(barra(*botones))
+            ficha.clicked.connect(self._ficha)
+        fila_botones = barra(*botones)
+        fila_botones.addWidget(reingreso)          # lo que cambia el estado del jugador, aparte, a la derecha
+        fila_botones.addWidget(baja)
+        caja.addLayout(fila_botones)
 
         columnas = ["No.", "Jugador", "Nacimiento", "Categoría", "Tutor", "Teléfono", "Estado"]
         if sesion.es_admin:
@@ -553,6 +560,14 @@ class PestanaJugadores(QWidget):
         self.tabla = tabla(columnas)
         self.tabla.doubleClicked.connect(self._editar)
         caja.addWidget(self.tabla)
+        de_uno = [editar, papeles, historia] + ([ficha] if ficha is not None else [])
+        self._revisar = [
+            segun_seleccion(self.tabla, *de_uno),
+            segun_seleccion(self.tabla, baja, cuando=lambda f: isinstance(f, svc.FilaJugador)
+                            and f.jugador.estatus == "activo"),
+            segun_seleccion(self.tabla, reingreso, cuando=lambda f: isinstance(f, svc.FilaJugador)
+                            and f.jugador.estatus == "baja"),
+        ]
 
         self.cargar_categorias()
         self.buscar.textChanged.connect(self.cargar)
@@ -601,11 +616,11 @@ class PestanaJugadores(QWidget):
             self.tabla.setItem(i, 3, celda(f.categoria + (f" · {f.grupo}" if f.grupo else "")))
             self.tabla.setItem(i, 4, celda(f.tutor))
             self.tabla.setItem(i, 5, celda(svc.telefono_texto(f.telefono)))
-            self.tabla.setItem(i, 6, celda(svc.ESTATUS[j.estatus], color="" if activo else ROJO))
+            self.tabla.setItem(i, 6, celda(svc.ESTATUS[j.estatus], estado="activo" if activo else "baja"))
             if self.sesion.es_admin:
                 if activo:
                     e = ficha_medica.estado_certificado(vencimientos.get(j.id))
-                    self.tabla.setItem(i, 7, celda(e.texto, color=COLOR_CERTIFICADO[e.clave]))
+                    self.tabla.setItem(i, 7, celda(e.texto, estado=e.clave if e.clave != "vigente" else "vigente"))
                 else:
                     self.tabla.setItem(i, 7, celda(""))
             saldo = saldos.get(j.id, 0)
@@ -615,9 +630,27 @@ class PestanaJugadores(QWidget):
         self.tabla.setColumnHidden(self.col_debe, solo_activos)
         if self.sesion.es_admin:                # a los dados de baja no se les revisa el certificado
             self.tabla.setColumnHidden(7, self.estado.currentData() == "baja")
-        ajustar_columnas(self.tabla, maximos={1: 260, 4: 220})
+        ajustar_columnas(self.tabla, maximos={1: 260}, estirar=4)
         n = len(filas)
-        self.contador.setText(f"{n} jugador" + ("" if n == 1 else "es"))
+        self.contador.setText(cuenta(n, "jugador"))
+        filtrado = bool(self.buscar.text().strip()) or self.categoria.currentData() is not None
+        if filtrado:
+            self.tabla.poner_vacio("Ningún jugador coincide con la búsqueda.",
+                                   "Revisa lo que escribiste o elige «Todas las categorías» y «Todos».", "Limpiar filtros",
+                                   self._limpiar_filtros, "search")
+        elif self.estado.currentData() == "baja":
+            self.tabla.poner_vacio("No hay jugadores dados de baja.", icono_="circle-check", color=VERDE)
+        else:
+            self.tabla.poner_vacio("Todavía no hay jugadores inscritos.",
+                                   "Inscribe uno por uno o, si son muchos, usa «Carga masiva» con Excel.",
+                                   "Inscribir jugador", self.inscribir, "users")
+        for revisar in self._revisar:
+            revisar()
+
+    def _limpiar_filtros(self) -> None:
+        self.buscar.clear()
+        self.categoria.setCurrentIndex(0)
+        self.estado.setCurrentIndex(self.estado.findData(None))
 
     def _seleccion(self) -> svc.FilaJugador | None:
         f = dato_seleccionado(self.tabla)
@@ -626,7 +659,7 @@ class PestanaJugadores(QWidget):
             return None
         return f
 
-    def _inscribir(self) -> None:
+    def inscribir(self) -> None:
         DialogoJugador(self, self.con, self.sesion).exec()
         self.al_cambiar()
 
@@ -693,7 +726,7 @@ class PestanaTutores(QWidget):
         filtros.addStretch()
         filtros.addWidget(self.contador)
         caja.addLayout(filtros)
-        nuevo, editar = boton("Nuevo tutor", "primario"), boton("Editar")
+        nuevo, editar = boton("Nuevo tutor", "primario", "user-plus"), boton("Editar")
         hijo, aviso_pdf = boton("Inscribir hijo"), boton("Imprimir aviso de privacidad")
         nuevo.clicked.connect(self._nuevo)
         editar.clicked.connect(self._editar)
@@ -703,6 +736,7 @@ class PestanaTutores(QWidget):
         self.tabla = tabla(["Tutor", "Teléfono", "Hijos activos", "Contacto de emergencia", "Aviso de privacidad"])
         self.tabla.doubleClicked.connect(self._editar)
         caja.addWidget(self.tabla)
+        self._revisar = segun_seleccion(self.tabla, editar, hijo, aviso_pdf)
         self.buscar.textChanged.connect(self.cargar)
         self.cargar()
 
@@ -713,8 +747,8 @@ class PestanaTutores(QWidget):
             t = r.tutor
             emergencia = " · ".join(x for x in (t.emergencia_nombre, t.emergencia_parentesco,
                                                 svc.telefono_texto(t.emergencia_telefono)) if x)
-            firmado = (celda(f"Firmado {fecha_corta(t.consentimiento_fecha)}", color=VERDE)
-                       if t.consentimiento_fecha else celda("Pendiente", color=ROJO))
+            firmado = (celda(f"Firmado {fecha_corta(t.consentimiento_fecha)}", estado="vigente")
+                       if t.consentimiento_fecha else celda("Sin firmar", estado="falta"))
             activos = ", ".join(r.activos) or "Ninguno"
             self.tabla.setItem(i, 0, celda(t.nombre, dato=t))
             self.tabla.setItem(i, 1, celda(svc.telefono_texto(t.telefono)))
@@ -723,7 +757,13 @@ class PestanaTutores(QWidget):
             self.tabla.setItem(i, 4, firmado)
         ajustar_columnas(self.tabla, maximos={0: 240, 2: 340, 3: 300})
         n = len(lista)
-        self.contador.setText(f"{n} tutor" + ("" if n == 1 else "es"))
+        self.contador.setText(cuenta(n, "tutor"))
+        if self.buscar.text().strip():
+            self.tabla.poner_vacio("Ningún tutor coincide con la búsqueda.", icono_="search")
+        else:
+            self.tabla.poner_vacio("Todavía no hay tutores.", "Registra al tutor y después inscribe a sus hijos.",
+                                   "Nuevo tutor", self._nuevo, "users")
+        self._revisar()
 
     def _seleccion(self) -> svc.Tutor | None:
         t = dato_seleccionado(self.tabla)
@@ -772,7 +812,7 @@ class PaginaJugadores(QWidget):
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Jugadores", "Inscripciones, tutores, bajas y reingresos.", "jugadores")
+        encabezado(caja, "Jugadores", "Inscripciones, tutores, bajas y reingresos.")
         self.pestanas = QTabWidget()
         self.jugadores = PestanaJugadores(con, sesion, self.recargar)
         self.tutores = PestanaTutores(con, sesion, self.recargar)

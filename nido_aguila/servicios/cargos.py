@@ -25,7 +25,7 @@ from nido_aguila.servicios.jugadores import obtener_jugador
 from nido_aguila.servicios.tiempo import MESES, ahora, de_iso, hoy, iso
 from nido_aguila.servicios.usuarios import Sesion, requiere_admin
 
-ESTADOS = {"pagado": "Pagado", "pendiente": "Pendiente", "abonado": "Con abono", "vencido": "Vencido",
+ESTADOS = {"pagado": "Pagado", "pendiente": "Por vencer", "abonado": "Con abono", "vencido": "Vencido",
            "cancelado": "Cancelado"}
 
 

@@ -16,20 +16,17 @@ from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import buscar_jugadores
 from nido_aguila.servicios.tiempo import MESES, hoy
 from nido_aguila.servicios.usuarios import Sesion
-from nido_aguila.ui.respaldos import PestanaRespaldos
 from nido_aguila.ui.comun import (CampoDinero, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana,
                                   celda, confirmar, dato_seleccionado, encabezado, error, etiqueta, imagen,
                                   tabla)
 
 
 class PaginaAjustes(QWidget):
-    def __init__(self, con: sqlite3.Connection, sesion: Sesion,
-                 al_restaurar: Callable[[], None] | None = None) -> None:
+    def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
         super().__init__()
         self.setObjectName("pagina")
         caja = QVBoxLayout(self)
-        encabezado(caja, "Ajustes", "Datos del club, categorías, recargos, descuentos, conceptos, usuarios y respaldos.",
-                   "ajustes")
+        encabezado(caja, "Ajustes", "Datos del club, categorías, recargos, descuentos, conceptos y usuarios.")
         self.pestanas = QTabWidget()
         self.general = PestanaGeneral(con, sesion)
         self.categorias = PestanaCategorias(con, sesion)
@@ -46,17 +43,13 @@ class PaginaAjustes(QWidget):
         self.pestanas.addTab(self.hermanos, "Hermanos")
         self.pestanas.addTab(self.conceptos, "Conceptos")
         self.pestanas.addTab(self.documentos, "Documentos")
-        self.respaldos = PestanaRespaldos(con, sesion, al_restaurar)
         self.pestanas.addTab(self.usuarios, "Usuarios")
-        self.pestanas.addTab(self.respaldos, "Respaldos")
         self.pestanas.currentChanged.connect(self._cambio_pestana)
         caja.addWidget(self.pestanas, 1)
 
     def _cambio_pestana(self, _indice: int) -> None:
         w = self.pestanas.currentWidget()
-        if w is self.respaldos:
-            self.respaldos.cargar()
-        elif w is self.grupos:
+        if w is self.grupos:
             self.grupos.cargar()
         elif w is self.recargos:
             self.recargos.mostrar_regla()        # el día de vencimiento pudo cambiar en General
@@ -233,7 +226,8 @@ class PestanaCategorias(QWidget):
                 anios = f"{c.anio_desde} a {c.anio_hasta}"
             self.tabla.setItem(i, 0, celda(c.nombre, dato=c))
             self.tabla.setItem(i, 1, celda(anios))
-            self.tabla.setItem(i, 2, celda("Activa" if c.activa else "Inactiva"))
+            self.tabla.setItem(i, 2, celda("Activa" if c.activa else "Inactiva",
+                                                 estado="activo" if c.activa else "inactivo"))
         ajustar_columnas(self.tabla)
 
     def _editar(self) -> None:
@@ -305,8 +299,10 @@ class PestanaGrupos(QWidget):
         for i, g in enumerate(lista):
             jugadores = len(buscar_jugadores(self.con, grupo_id=g.id))
             for col, texto in enumerate((g.categoria, g.nombre, g.entrenador or "—", g.horario or "—",
-                                         str(jugadores), "Activo" if g.activo else "Inactivo")):
-                self.tabla.setItem(i, col, celda(texto, dato=g if col == 0 else None))
+                                         str(jugadores))):
+                self.tabla.setItem(i, col, celda(texto, dato=g if col == 0 else None, derecha=col == 4))
+            self.tabla.setItem(i, 5, celda("Activo" if g.activo else "Inactivo",
+                                           estado="activo" if g.activo else "inactivo"))
         ajustar_columnas(self.tabla)
 
     def _editar(self) -> None:
@@ -503,7 +499,8 @@ class PestanaDocumentos(QWidget):
         self.tabla.setRowCount(len(tipos))
         for i, t in enumerate(tipos):
             self.tabla.setItem(i, 0, celda(t.nombre, dato=t))
-            self.tabla.setItem(i, 1, celda("Se pide" if t.activo else "Ya no se pide"))
+            self.tabla.setItem(i, 1, celda("Se pide" if t.activo else "Ya no se pide",
+                                           estado="activo" if t.activo else "inactivo"))
         ajustar_columnas(self.tabla)
 
     def _editar(self) -> None:
@@ -580,7 +577,8 @@ class PestanaConceptos(QWidget):
             self.tabla.setItem(i, 1, celda(ajustes.TIPOS_CONCEPTO[c.tipo]))
             self.tabla.setItem(i, 2, celda(formato(c.precio), derecha=True))
             self.tabla.setItem(i, 3, celda("Sí" if c.aplica_descuentos else "No"))
-            self.tabla.setItem(i, 4, celda("Activo" if c.activo else "Inactivo"))
+            self.tabla.setItem(i, 4, celda("Activo" if c.activo else "Inactivo",
+                                           estado="activo" if c.activo else "inactivo"))
         ajustar_columnas(self.tabla)
 
     def _editar(self) -> None:
@@ -682,7 +680,8 @@ class PestanaUsuarios(QWidget):
             self.tabla.setItem(i, 0, celda(x.nombre, dato=x))
             self.tabla.setItem(i, 1, celda(x.usuario))
             self.tabla.setItem(i, 2, celda(usuarios.ROLES[x.rol]))
-            self.tabla.setItem(i, 3, celda("Activo" if x.activo else "Desactivado"))
+            self.tabla.setItem(i, 3, celda("Activo" if x.activo else "Desactivado",
+                                           estado="activo" if x.activo else "inactivo"))
         ajustar_columnas(self.tabla)
 
     def _seleccion(self) -> usuarios.Usuario | None:

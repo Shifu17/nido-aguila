@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -45,7 +46,7 @@ class _Pestana(QWidget):
     def __init__(self, t: reportes.Tabla) -> None:
         super().__init__()
         caja = caja_pestana(self)
-        self.tabla = tabla([c.nombre for c in t.columnas])
+        self.tabla = tabla([c.nombre for c in t.columnas], ordenable=False)    # el total va al final
         filas = list(t.filas) + ([t.total] if t.total is not None else [])
         self.tabla.setRowCount(len(filas))
         for i, fila in enumerate(filas):
@@ -88,7 +89,7 @@ class PaginaReportes(QWidget):
         self.reporte: reportes.Reporte | None = None
         caja = QVBoxLayout(self)
         encabezado(caja, "Reportes", "Elige el reporte y las fechas; se puede guardar en Excel o en PDF para "
-                   "imprimirlo." if sesion.es_admin else "Tu corte de caja del día, para entregar el efectivo.", "reportes")
+                   "imprimirlo." if sesion.es_admin else "Tu corte de caja del día, para entregar el efectivo.")
 
         self.tipo = QComboBox()
         for clave, nombre in reportes.REPORTES.items():
@@ -159,6 +160,20 @@ class PaginaReportes(QWidget):
 
     def clave(self) -> str:
         return str(self.tipo.currentData())
+
+    def abrir(self, clave: str, desde: date, hasta: date) -> None:
+        """Desde el inicio: el reporte `clave` con esas fechas, ya generado."""
+        self.desde.poner(desde)
+        self.hasta.poner(hasta)
+        self.al.poner(hasta)
+        self.dia.poner(hasta)
+        indice = self.tipo.findData(clave)
+        if indice < 0:
+            return
+        if indice == self.tipo.currentIndex():
+            self.cargar()
+        else:
+            self.tipo.setCurrentIndex(indice)       # _cambio_tipo genera el reporte
 
     def _cambio_tipo(self) -> None:
         clave = self.clave()

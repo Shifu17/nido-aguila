@@ -1,7 +1,7 @@
 """Hoja de estilos (QSS) del programa con los colores de los escudos (`nido_aguila/paleta.py`)."""
 from nido_aguila.paleta import (AMARILLO, AMARILLO_2, AMARILLO_BORDE, AMARILLO_CLARO, AZUL, AZUL_OSCURO, BORDE,
-                                FONDO, MARINO, MARINO_2, MARINO_BORDE, NARANJA, ROJO, ROJO_ESCUDO, SUAVE, TARJETA,
-                                TEXTO, TEXTO_AVISO, VERDE)
+                                DESHABILITADO, FONDO, MARINO, MARINO_2, MARINO_BORDE, MENU_GRUPO, MENU_TEXTO, NARANJA,
+                                ROJO, ROJO_ESCUDO, SUAVE, TARJETA, TEXTO, TEXTO_AVISO, VERDE)
 from nido_aguila.recursos import CARPETA
 
 __all__ = ["AMARILLO", "AZUL", "MARINO", "NARANJA", "QSS", "ROJO", "SUAVE", "VERDE"]
@@ -22,21 +22,30 @@ QMainWindow, QDialog, #pagina {{ background: {FONDO}; }}
 #nombreClub {{ font-size: 12pt; font-weight: 700; }}
 #franjaEscudo {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {ROJO_ESCUDO}, stop:0.33 {ROJO_ESCUDO}, stop:0.34 {AMARILLO}, stop:0.66 {AMARILLO}, stop:0.67 {ROJO_ESCUDO}, stop:1 {ROJO_ESCUDO}); border-radius: 2px; }}
 #barraLateral QPushButton {{
-    background: transparent; color: #c9d3e3; border: none; border-radius: 8px;
-    padding: 7px 14px; text-align: left; font-size: 10.5pt;
+    background: transparent; color: {MENU_TEXTO}; border: 1px solid transparent; border-radius: 8px;
+    padding: 6px 10px; text-align: left; font-size: 10.5pt;
 }}
-#barraLateral QLabel#grupoMenu {{ color: #9fb0cc; font-size: 8.5pt; font-weight: 700; padding: 8px 14px 2px 14px; }}
-#barraLateral QPushButton#botonAyuda {{ border: 1px solid {AMARILLO}; color: {AMARILLO}; font-weight: 700; }}
-#barraLateral QPushButton#botonAyuda:hover {{ background: {AMARILLO}; color: {MARINO}; }}
+#barraLateral QLabel#grupoMenu {{ color: {MENU_GRUPO}; font-size: 8.5pt; font-weight: 700; padding: 6px 11px 3px 11px; }}
+#barraLateral QPushButton#botonAyuda {{ border: 1px solid {MARINO_BORDE}; color: white; font-weight: 600; padding: 7px 10px; }}
+#barraLateral QPushButton#botonAyuda:hover {{ background: {MARINO_2}; border-color: {AMARILLO}; }}
 #barraLateral QPushButton:focus {{ border: 1px solid {AMARILLO}; }}
+#bloqueUsuario {{ background: {MARINO_2}; border-radius: 10px; }}
+#bloqueUsuario QLabel#avatar {{
+    background: {AMARILLO}; color: {MARINO}; border-radius: 17px; font-weight: 700; font-size: 10pt;
+}}
+#bloqueUsuario QLabel#usuarioNombre {{ color: white; font-size: 10.5pt; font-weight: 700; }}
+#bloqueUsuario QLabel#usuarioRol {{ color: {MENU_GRUPO}; font-size: 9pt; }}
+#bloqueUsuario QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px; }}
+#bloqueUsuario QToolButton:hover {{ background: {MARINO_BORDE}; }}
+#bloqueUsuario QToolButton:focus {{ border-color: {AMARILLO}; }}
+#bloqueUsuario QToolButton::menu-indicator {{ image: none; width: 0; }}
 QMenu {{ background: white; border: 1px solid {BORDE}; padding: 4px; }}
 QMenu::item {{ padding: 8px 18px; }}
 QMenu::item:selected {{ background: {AMARILLO_CLARO}; color: {TEXTO}; }}
 #barraLateral QPushButton:hover {{ background: {MARINO_2}; color: white; }}
 #barraLateral QPushButton:checked {{ background: {AMARILLO}; color: {MARINO}; font-weight: 700; }}
-#usuarioActual {{ color: #c9d3e3; font-size: 9pt; }}
 #barraLateral QLineEdit#buscadorGlobal {{
-    background: {MARINO_2}; color: white; border: 1px solid {MARINO_BORDE}; border-radius: 8px; padding: 7px 10px;
+    background: {MARINO_2}; color: white; border: 1px solid {MARINO_BORDE}; border-radius: 8px; padding: 6px 6px;
     selection-background-color: {AMARILLO}; selection-color: {MARINO};
 }}
 #barraLateral QLineEdit#buscadorGlobal:focus {{ border-color: {AMARILLO}; }}
@@ -61,6 +70,28 @@ QMenu::item:selected {{ background: {AMARILLO_CLARO}; color: {TEXTO}; }}
 #cifraRoja {{ font-size: 18pt; font-weight: 700; color: {ROJO}; }}
 #avisoInicio {{ background: {AMARILLO_CLARO}; border: 1px solid {AMARILLO_BORDE}; border-radius: 10px; }}
 #avisoInicio QLabel {{ color: {TEXTO_AVISO}; font-weight: 600; }}
+
+/* Inicio: pendientes por urgencia (color y palabra) */
+#pendientes {{ background: {TARJETA}; border: 1px solid {BORDE}; border-radius: 12px; }}
+#pendiente {{ border-bottom: 1px solid #eef1f5; }}
+#pendiente[ultimo="true"] {{ border-bottom: none; }}
+#urgenciaAlta, #urgenciaMedia, #urgenciaBaja {{ border-radius: 10px; padding: 2px 8px; font-size: 9pt; font-weight: 700; }}
+#urgenciaAlta {{ background: #fbe6e7; color: {ROJO}; }}
+#urgenciaMedia {{ background: #fbeae3; color: {NARANJA}; }}
+#urgenciaBaja {{ background: #e3eef6; color: {AZUL_OSCURO}; }}
+
+/* Inicio: indicadores (un clic abre su detalle) */
+#indicador {{ background: {TARJETA}; border: 1px solid {BORDE}; border-radius: 12px; }}
+#indicador:hover {{ border-color: {MARINO}; }}
+#indicador:focus {{ border: 2px solid {MARINO}; }}
+#indicadorTitulo {{ color: {SUAVE}; }}
+#indicadorVer {{ color: {AZUL_OSCURO}; font-size: 9pt; font-weight: 600; }}
+#detalleAviso {{ color: {NARANJA}; font-size: 9.5pt; font-weight: 600; }}
+
+/* Estado vacío: mensaje compacto con su acción */
+#estadoVacio, #vacioTabla {{ background: transparent; border: none; }}
+#vacioTexto {{ color: {TEXTO}; font-weight: 600; }}
+#vacioDetalle {{ color: {SUAVE}; font-size: 9.5pt; }}
 QProgressBar {{ background: #e9edf2; border: none; border-radius: 4px; max-height: 8px; min-height: 8px; }}
 QProgressBar::chunk {{ background: {AZUL}; border-radius: 4px; }}
 
@@ -69,12 +100,16 @@ QPushButton {{
     background: {TARJETA}; border: 1px solid {BORDE}; border-radius: 8px; padding: 7px 16px;
 }}
 QPushButton:hover {{ border-color: {MARINO}; }}
-QPushButton:disabled {{ color: #a9b1bd; }}
+QPushButton:disabled {{ color: {DESHABILITADO}; background: {FONDO}; }}
 QPushButton#primario {{
     background: {AMARILLO}; border: 1px solid {AMARILLO}; color: {MARINO}; font-weight: 700;
 }}
 QPushButton#primario:hover {{ background: {AMARILLO_2}; }}
 QPushButton#peligro {{ color: {ROJO}; }}
+QPushButton#peligro:hover {{ border-color: {ROJO}; }}
+QPushButton#primario:disabled, QPushButton#peligro:disabled {{
+    background: {FONDO}; border-color: {BORDE}; color: {DESHABILITADO};
+}}
 QPushButton#enlace {{ background: transparent; border: none; color: {MARINO}; text-decoration: underline; padding: 2px; }}
 QPushButton#enlace:hover {{ color: {AZUL_OSCURO}; }}
 #codigoRecuperacion {{
@@ -83,7 +118,6 @@ QPushButton#enlace:hover {{ color: {AZUL_OSCURO}; }}
 }}
 
 QPushButton:focus {{ border: 1px solid {MARINO}; }}
-QPushButton#ayudaPagina {{ color: {MARINO}; font-weight: 700; padding: 5px 14px; border-radius: 14px; }}
 QPushButton#cobrarGrande {{
     background: {AMARILLO}; border: 1px solid {AMARILLO}; color: {MARINO}; font-weight: 700; font-size: 13pt;
     padding: 12px;
@@ -104,7 +138,7 @@ QLineEdit, QSpinBox, QComboBox, QDateEdit {{
     selection-background-color: {AMARILLO};
 }}
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus {{ border: 1px solid {MARINO}; }}
-QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ background: {FONDO}; color: #a9b1bd; }}
+QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ background: {FONDO}; color: {DESHABILITADO}; }}
 QPlainTextEdit, QListWidget {{
     background: white; border: 1px solid {BORDE}; border-radius: 8px; padding: 6px;
     selection-background-color: {AMARILLO}; selection-color: {MARINO};
@@ -136,6 +170,9 @@ QHeaderView::section {{
     background: {FONDO}; color: {SUAVE}; border: none; border-bottom: 1px solid {BORDE};
     padding: 6px 8px; font-weight: 600;
 }}
+QHeaderView::section:hover {{ color: {MARINO}; }}
+QHeaderView::up-arrow {{ image: url({_IMG}/flecha_arriba.svg); width: 10px; height: 6px; subcontrol-position: center right; right: 6px; }}
+QHeaderView::down-arrow {{ image: url({_IMG}/flecha_abajo.svg); width: 10px; height: 6px; subcontrol-position: center right; right: 6px; }}
 
 /* Campos numéricos y listas: flechas propias (el estilo quita las de Windows) */
 QSpinBox, QDateEdit {{ padding-right: 22px; }}

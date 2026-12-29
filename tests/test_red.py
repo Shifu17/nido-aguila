@@ -8,6 +8,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 
 from nido_aguila import __version__
 from nido_aguila.red import codec
@@ -593,3 +594,24 @@ def test_si_no_esta_la_principal_ofrece_otra_direccion(servidor, vinculo, admin,
     monkeypatch.setattr(main, "pedir_sesion", lambda con: usuarios.iniciar_sesion(con, "oscar", "secreta1"))
     assert main._entrar_a_la_principal(remota) == admin and len(vistos) == 1
     assert remota.vinculo.puerto == servidor.puerto
+
+
+# --- parte 4: datos que cambian en la otra computadora --------------------------------------------------------
+
+def test_cobrar_en_la_segunda_pc_lo_que_ya_cobro_la_principal(con, vinculo, admin, familia, qapp, monkeypatch):
+    import nido_aguila.ui.cobro as ui_cobro
+    vistos: list[str] = []
+    for nombre in ("aviso", "error"):
+        monkeypatch.setattr(ui_cobro, nombre, lambda _p, t: vistos.append(t))
+    monkeypatch.setattr(ui_cobro, "confirmar", lambda _p, t: vistos.append(t) or True)
+    monkeypatch.setattr(ui_cobro.PestanaCobrar, "mostrar_recibo", lambda _s, _pago: vistos.append("recibo"))
+    remota = _remota(vinculo)
+    p = ui_cobro.PestanaCobrar(remota, usuarios.iniciar_sesion(remota, "oscar", "secreta1"))
+    p.tutor.setCurrentIndex(p.tutor.findData(familia["tutor"]))
+    fila = next(i for i, c in enumerate(p.adeudos) if c.id == familia["mensualidad"])
+    p._marca(fila).setCheckState(Qt.CheckState.Checked)
+    cobros.cobrar(con, admin, familia["tutor"], {familia["mensualidad"]: 60000}, "efectivo")   # la principal
+    p._cobrar()
+    assert "cambió mientras lo revisabas" in vistos[-1] and "recibo" not in vistos
+    assert familia["mensualidad"] not in [c.id for c in p.adeudos]
+    assert con.execute("SELECT COUNT(*) FROM pagos").fetchone()[0] == 1

@@ -51,6 +51,12 @@ class PaginaAjustes(QWidget):
         self.pestanas.currentChanged.connect(self._cambio_pestana)
         caja.addWidget(self.pestanas, 1)
 
+    def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
+        # En la otra computadora pudieron cambiar listas (las de formularios no: se perdería lo que se escribía).
+        for pestana in (self.categorias, self.grupos, self.documentos, self.conceptos, self.usuarios):
+            pestana.cargar()
+        super().showEvent(evento)
+
     def _cambio_pestana(self, _indice: int) -> None:
         w = self.pestanas.currentWidget()
         if w is self.grupos:

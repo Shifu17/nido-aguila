@@ -167,3 +167,34 @@ def test_pagina_completa(con, admin, familia):
     p.pestanas.setCurrentIndex(1)
     p.pestanas.setCurrentIndex(0)
     p.hide()
+
+
+def test_si_la_otra_caja_ya_cobro_avisa_y_no_cobra(con, admin, cajero, familia, mensajes, recibos_vistos):
+    """Las dos computadoras tienen en pantalla a la misma familia; la otra caja cobra primero."""
+    p = ui.PestanaCobrar(con, cajero)
+    elegir_tutor(p.tutor, familia["ana"])
+    marcar(p, 0)
+    cargo = p.adeudos[0]
+    cobros.cobrar(con, admin, familia["ana"], {cargo.id: cargo.saldo}, "efectivo")      # la otra caja
+    p._cobrar()
+    assert "cambió mientras lo revisabas" in mensajes[-1] and "No se cobró nada" in mensajes[-1]
+    assert not any(m.startswith("¿Registrar") for m in mensajes)      # ni siquiera pidió confirmar
+    assert not recibos_vistos and con.execute("SELECT COUNT(*) FROM pagos").fetchone()[0] == 1
+    assert p.tabla.rowCount() == 1 and p.adeudo.text() == "Debe $600.00"   # la lista quedó al día
+
+
+def test_si_cobran_entre_confirmar_y_guardar_tambien_avisa(con, admin, cajero, familia, mensajes, recibos_vistos,
+                                                           monkeypatch):
+    p = ui.PestanaCobrar(con, cajero)
+    elegir_tutor(p.tutor, familia["ana"])
+    marcar(p, 0)
+    cargo = p.adeudos[0]
+
+    def confirma_mientras_cobran(_padre, texto):
+        mensajes.append(texto)
+        cobros.cobrar(con, admin, familia["ana"], {cargo.id: 100}, "efectivo")     # abono en la otra caja
+        return True
+    monkeypatch.setattr(ui, "confirmar", confirma_mientras_cobran)
+    p._cobrar()
+    assert "cambió mientras lo revisabas" in mensajes[-1] and not recibos_vistos
+    assert cg.obtener_cargo(con, cargo.id).saldo == cargo.saldo - 100           # nunca de más

@@ -86,7 +86,7 @@ El trabajo va por etapas: cada una se entrega completa (con pruebas y capturas r
 | 8. Reportes | 10 | Ingresos, morosos, becados, altas y bajas y corte de caja por usuario, en Excel y PDF | ✅ |
 | 9. Entrega | 12 | Respaldo diario a carpeta y USB, instalador (Inno Setup), actualizaciones desde GitHub, instalación en la PC del club y capacitación. **Cobro del 30% final** | 🔨 (falta instalar en el club y capacitar) |
 | 10. Mejoras del club | — | CURP, grupos, recargos por pago tardío, documentos, bajas con adeudo, Cobrar y Avisos más claros, ayuda en pantalla | ✅ (versión 1.1.0) |
-| 11. Dos computadoras | — | Una PC principal guarda los datos y la segunda trabaja con ellos por la red del club; las dos cobran y capturan a la vez. Ver «Etapa 11» | 🔨 Partes 1, 2 y 3 hechas (prueba de concepto, servidor y pantallas) |
+| 11. Dos computadoras | — | Una PC principal guarda los datos y la segunda trabaja con ellos por la red del club; las dos cobran y capturan a la vez. Ver «Etapa 11» | 🔨 Partes 1 a 4 hechas; falta instalación y prueba en dos PC reales |
 
 Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padrón, cobranza con recibos, inicio y avisos.
 
@@ -116,7 +116,7 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 
 - **Rediseño de la interfaz (29 dic 2026, versión 1.4.0):** sin cambios en la base ni en la lógica de cobros y recibos. Menú en tres grupos (Día a día, Administración y Sistema, este último solo para administradores) con iconos Lucide; «Respaldos» pasa a su propia sección en Sistema. Una sola ayuda (F1) en la barra lateral, que abre el tema de la pantalla abierta. Inicio: acciones rápidas, pendientes ordenados por urgencia, indicadores que abren su detalle, un solo panel de adeudos (Vencidos | Próximos a vencer), avance por categoría y certificados (también los que no tienen certificado). En todas las tablas: se ordenan al clic en el encabezado, montos a la derecha, estado como etiqueta con color y texto, mensaje útil cuando están vacías, botones que se activan solo al elegir un renglón y columnas que no se cortan a 1366×768. «Pendiente» se llama «Por vencer» en pantallas, reportes y Excel. Plurales correctos en todos los textos. Reglas de diseño en `.claude/skills/ui-nido-aguila/SKILL.md`. Probado con 0, 1 y 200 jugadores ficticios (`datos_prueba.py --cantidad`). 590 pruebas pasan y Pyright sin errores.
 
-## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026; partes 1 a 3 hechas el 29 dic 2026)
+## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026; partes 1 a 4 hechas el 29 dic 2026)
 
 Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»: la principal basta con el programa abierto (sin servicio de Windows); si las dos PC están en la misma red y si la segunda ya tiene datos, todavía no se sabe (la prueba de concepto supone la misma red local).
 
@@ -166,7 +166,8 @@ Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»
   - **Restaurar un respaldo** en la principal cierra las sesiones de la segunda PC.
   - La entrada de la segunda PC muestra el nombre del club y los logos sin sesión (`ajustes.nombre_club`, `ajustes.logo_archivo`); nada más se puede pedir sin entrar.
   - Ayuda de Ajustes con la pestaña nueva. Capturas revisadas a 1366×768. 624 pruebas pasan y Pyright sin errores.
-- **Pendiente:** parte 4 (recargar al entrar a cada pantalla, avisar si la otra caja ya cobró un adeudo); parte 5 (permiso del Firewall de Windows en el instalador, revisar que PyInstaller incluya `cryptography`, guía y capacitación); prueba en dos PC reales.
+- **Parte 4 — Datos que cambian en la otra computadora (29 dic 2026):** las pantallas ya volvían a leer sus datos al entrar a ellas (`showEvent`); se agregaron las listas de Ajustes (categorías, grupos, documentos, conceptos y usuarios; no los formularios, para no perder lo escrito) y el Inicio se pone al día solo cada 2 minutos mientras está a la vista. En Cobrar, antes de pedir confirmación se vuelve a leer lo que debe la familia: si cambió (la otra caja cobró, abonó o se generó un cargo), avisa «Lo que debe esta familia cambió mientras lo revisabas… No se cobró nada», actualiza la lista y no cobra; si cambia entre la confirmación y el cobro, la principal lo rechaza (nunca se paga de más) y sale el mismo aviso. Sin cambios en `cobros`. 627 pruebas pasan, incluida la de la segunda PC que intenta cobrar lo que ya cobró la principal.
+- **Pendiente:** parte 5 (permiso del Firewall de Windows en el instalador, revisar que PyInstaller incluya `cryptography`, guía, ayuda y capacitación); prueba en dos PC reales, por cable y por wifi, incluido apagar la principal con la segunda trabajando.
 
 ### Se acepta cuando
 

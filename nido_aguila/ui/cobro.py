@@ -479,6 +479,8 @@ class PestanaCobrar(QWidget):
         except (ErrorUsuario, ValueError) as e:
             error(self, str(e))
             return
+        if self._cambio_en_otra_caja(tutor_id):
+            return
         tutor = self.tutor.currentText().split(" · ")[0]
         mensaje = (f"¿Registrar el cobro de {formato(total)} a {tutor}?\n\n"
                    f"{cuenta(len(abonos), 'concepto')} · {self.metodo.currentText()}")
@@ -490,13 +492,26 @@ class PestanaCobrar(QWidget):
             pago_id = cobros.cobrar(self.con, self.sesion, tutor_id, abonos, self.metodo.currentData(),
                                     self.referencia.text())
         except ErrorUsuario as e:
-            error(self, str(e))
-            self.recargar()
+            if not self._cambio_en_otra_caja(tutor_id):
+                error(self, str(e))
+                self.recargar()
             return
         self.referencia.clear()
         self.recibido.setText("")
         self.recargar()
         self.mostrar_recibo(pago_id)
+
+    def _cambio_en_otra_caja(self, tutor_id: int) -> bool:
+        """Si lo que debe la familia cambió desde que se mostró (por ejemplo, la cobraron en la otra computadora),
+        lo dice, actualiza la lista y no cobra: la cajera revisa y vuelve a cobrar."""
+        actuales = {c.id: c.saldo for c in cobros.adeudos_de_tutor(self.con, tutor_id)}
+        if actuales == {c.id: c.saldo for c in self.adeudos}:
+            return False
+        aviso(self, "Lo que debe esta familia cambió mientras lo revisabas: alguien más registró un pago o un cargo "
+                    "(por ejemplo, en la otra computadora). No se cobró nada. La lista ya está al día: revisa lo que "
+                    "debe ahora y vuelve a cobrar.")
+        self.recargar()
+        return True
 
     def mostrar_recibo(self, pago_id: int) -> None:
         DialogoRecibo(self, self.con, self.sesion, pago_id, nuevo=True).exec()

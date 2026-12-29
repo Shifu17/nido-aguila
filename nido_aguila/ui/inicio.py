@@ -5,7 +5,7 @@ import sqlite3
 from collections.abc import Callable
 from datetime import date
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QProgressBar,
                                QScrollArea, QStackedWidget, QTableWidget, QVBoxLayout, QWidget)
@@ -19,6 +19,7 @@ from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.jugadores import buscar_jugadores, telefono_texto
 from nido_aguila.servicios.texto import cuenta, lista_con_mas, plural
 from nido_aguila.servicios.tiempo import MESES, fecha_corta, hoy
+from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.avisos import DialogoAviso
 from nido_aguila.ui.comun import (Navegador, Tabla, alinear_encabezados, aviso, boton, celda, dato_seleccionado,
@@ -203,6 +204,10 @@ class PaginaInicio(QWidget):
         super().__init__()
         self.con, self.sesion, self.nav = con, sesion, nav
         self.setObjectName("pagina")
+        # Si se queda abierto, se pone al día solo: la otra computadora pudo cobrar mientras tanto.
+        self.reloj = QTimer(self)
+        self.reloj.timeout.connect(self._al_dia)
+        self.reloj.start(2 * 60 * 1000)
         externa = QVBoxLayout(self)
         externa.setContentsMargins(0, 0, 0, 0)
         desplazable = QScrollArea()
@@ -370,6 +375,13 @@ class PaginaInicio(QWidget):
         self.cargar()
 
     # --- Carga ---------------------------------------------------------------------------------
+
+    def _al_dia(self) -> None:
+        if self.isVisible():
+            try:
+                self.cargar()
+            except ErrorUsuario:
+                pass                    # sin conexión con la principal: lo dice la barra lateral
 
     def cargar(self) -> None:
         al = hoy()

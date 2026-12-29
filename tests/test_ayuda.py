@@ -58,3 +58,36 @@ def test_ventana_de_ayuda(con, admin):
     v.mostrar_ayuda()
     assert v.ayuda is not None and "¿A quién avisar?" in v.ayuda.texto.toPlainText()
     v.close()
+
+
+def test_cada_pantalla_tiene_su_captura_con_pasos():
+    figuras = [f for t in ayuda.TEMAS for f in t.figuras]
+    claves = {t.clave for t in ayuda.TEMAS if t.figuras}
+    assert {"inicio", "cobro", "avisos", "jugadores", "cargos", "reportes", "ajustes", "respaldos"} <= claves
+    from nido_aguila.ui.ayuda import ruta_figura
+    for f in figuras:
+        assert ruta_figura(f.archivo).exists(), f"Falta {f.archivo}: corre herramientas/capturas_ayuda.py"
+        assert f.pasos, f.archivo
+    assert len({f.archivo for f in figuras}) == len(figuras)
+    assert ayuda.buscar("generar código")[0].clave == "ajustes"      # los pasos también se buscan
+
+
+def test_la_ayuda_muestra_las_capturas_y_las_agranda():
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QTextDocument
+
+    from nido_aguila.ui.ayuda import DialogoImagen
+    d = DialogoAyuda()
+    d.resize(1100, 700)
+    d.ir("cobro")
+    documento = d.texto.document()
+    imagen = documento.resource(QTextDocument.ResourceType.ImageResource, QUrl("imagen:cobro_2.png"))
+    assert imagen is not None and not imagen.isNull()
+    texto = d.texto.toPlainText()
+    assert "Paso 2: marca lo que paga y cobra" in texto and "Presiona el botón amarillo «Cobrar»" in texto
+    d._abrir_figura(QUrl("figura:cobro_2.png"))
+    assert isinstance(d.imagen, DialogoImagen) and d.imagen.windowTitle() == "Paso 2: marca lo que paga y cobra"
+    d.imagen.close()
+    d.ir("problemas")                       # un tema sin capturas sigue igual
+    assert "imagen:" not in d.texto.toHtml()
+    d.close()

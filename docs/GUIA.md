@@ -1,6 +1,6 @@
 # Guía rápida — Nido Águila
 
-Para el personal del club. Cada sección es lo que se hace en el día a día. Dentro del programa, el botón **Ayuda de esta pantalla** (abajo en la barra lateral, o la tecla **F1**) explica paso a paso la pantalla en la que estás.
+Para el personal del club. Cada sección es lo que se hace en el día a día. Dentro del programa, el botón **Ayuda de esta pantalla** (abajo en la barra lateral, o la tecla **F1**) explica paso a paso la pantalla en la que estás, con una imagen de la pantalla y números rojos que señalan dónde está cada cosa (un clic en la imagen la agranda).
 
 El menú tiene tres grupos: **Día a día** (Inicio, Cobrar, Jugadores, Avisos por WhatsApp), **Administración** (Mensualidades, Uniformes, Utilería, Documentos, Reportes) y **Sistema** (Carga masiva, Respaldos y Ajustes; solo administradores). En las tablas, un clic en el encabezado ordena la lista; los botones que trabajan sobre un renglón se activan al elegirlo.
 

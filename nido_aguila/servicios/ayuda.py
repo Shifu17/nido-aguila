@@ -12,14 +12,27 @@ from nido_aguila.servicios.jugadores import normalizar
 
 
 @dataclass(frozen=True)
+class Figura:
+    """Una captura de la pantalla (en `recursos/ayuda/`) con números que señalan cada paso.
+
+    Las genera `herramientas/capturas_ayuda.py`, que dibuja el número de cada paso sobre lo que señala: al
+    cambiar una pantalla o estos pasos, vuelve a generarlas."""
+    archivo: str
+    titulo: str
+    pasos: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Tema:
     clave: str        # la misma de la sección del menú, cuando es de una pantalla
     titulo: str
     html: str
+    figuras: tuple[Figura, ...] = ()
 
     @property
     def texto(self) -> str:
-        return re.sub(r"<[^>]+>", " ", self.html)
+        pasos = " ".join(f"{f.titulo} {' '.join(f.pasos)}" for f in self.figuras)
+        return re.sub(r"<[^>]+>", " ", self.html) + " " + pasos
 
 
 _SOLO_ADMIN = "<p><i>Solo para administradores.</i></p>"
@@ -303,3 +316,83 @@ def buscar(texto: str) -> list[Tema]:
     palabras = normalizar(texto).split()
     hallados = [t for t in TEMAS if all(p in normalizar(f"{t.titulo} {t.texto}") for p in palabras)]
     return sorted(hallados, key=lambda t: not all(p in normalizar(t.titulo) for p in palabras))
+
+
+# --- Capturas de cada pantalla, con los pasos numerados ----------------------------------------------------------
+
+FIGURAS: dict[str, tuple[Figura, ...]] = {
+    "inicio": (Figura("inicio.png", "Así se ve el Inicio", (
+        "El menú, en grupos: «Día a día», «Administración» y, para administradores, «Sistema».",
+        "Pendientes, del más urgente al menos, cada uno con su botón para resolverlo.",
+        "Las cifras del día y del mes. «Ver detalle» abre cada una.",
+        "Lo de todos los días sin buscar en el menú: inscribir, avisar y cobrar.",
+        "La ayuda de la pantalla en la que estás (también con F1).")),),
+    "cobro": (
+        Figura("cobro_1.png", "Paso 1: elige a la familia", (
+            "Escribe el nombre del tutor, el de uno de sus hijos o el teléfono.",
+            "Elige a la familia en la lista (doble clic también sirve).",
+            "Presiona «Cobrar a esta familia».")),
+        Figura("cobro_2.png", "Paso 2: marca lo que paga y cobra", (
+            "Marca lo que se va a pagar. En «A pagar» puedes escribir menos para dejar un abono.",
+            "Elige la forma de pago. En efectivo escribe lo que te dan y el programa calcula el cambio.",
+            "Presiona el botón amarillo «Cobrar»: se guarda y sale el recibo para imprimir.")),
+    ),
+    "recargos": (Figura("recargos.png", "Ajustes, pestaña «Recargos» (solo administradores)", (
+        "Marca la casilla para que el programa ponga los recargos solo.",
+        "Desde qué día va cada recargo, cuánto es y desde qué mensualidad empieza. Abajo se lee cómo quedaría.",
+        "Presiona «Guardar recargos».")),),
+    "avisos": (Figura("avisos.png", "Avisos de cobranza", (
+        "Elige a quién avisar: a los que «Vence pronto» o a los que «Ya venció».",
+        "Elige a la familia en la lista.",
+        "Revisa el mensaje. Puedes cambiarlo antes de mandarlo.",
+        "«Abrir WhatsApp» abre el chat con el mensaje listo: tú presionas enviar.")),),
+    "jugadores": (Figura("jugadores.png", "La lista de jugadores", (
+        "Busca por nombre, número de jugador, tutor o teléfono.",
+        "«Inscribir jugador» para dar de alta a uno nuevo.",
+        "Elige un jugador para editarlo o ver sus documentos, su historial o su ficha médica.",
+        "«Dar de baja» o «Reingreso», siempre con su motivo.")),),
+    "carga": (Figura("carga.png", "Carga masiva", (
+        "«Descargar plantilla…»: el Excel para llenar, un renglón por jugador.",
+        "«Elegir archivo…»: la plantilla ya llena. Primero se revisa, sin guardar nada.",
+        "La revisión: los renglones con problema dicen qué corregir en el Excel.",
+        "«Cargar jugadores» guarda a los que no tienen problemas.")),),
+    "documentos": (Figura("documentos.png", "Documentos de los jugadores", (
+        "Busca al jugador. «Solo a los que les falta algo» deja solo a quien debe papeles.",
+        "Elige al jugador en la lista.",
+        "Sus documentos: elige uno y presiona «Marcar entregado» o «Adjuntar archivo…» para guardar el escaneo.")),),
+    "cargos": (Figura("cargos.png", "Mensualidades, pestaña «Generar cargos»", (
+        "Elige el mes.",
+        "Revisa a quién se le va a generar y con qué descuento o beca.",
+        "Presiona el botón amarillo: se crean las mensualidades de todos de una vez.")),),
+    "uniformes": (Figura("uniformes.png", "Pedidos de uniforme", (
+        "«Nuevo pedido»: jugador, prenda y talla. Se crea su cargo para cobrarlo.",
+        "Los pedidos, con lo pagado y si ya se entregaron.",
+        "Elige un pedido y presiona «Entregar» cuando se lo des.",
+        "Pestaña «Por talla»: lo que hay que pedirle al proveedor.")),),
+    "utileria": (Figura("utileria.png", "Utilería", (
+        "Lo que tiene el club y cuánto hay de cada cosa.",
+        "«Entrada» cuando llega material; «Prestar» cuando alguien se lo lleva.",
+        "Pestaña «Préstamos»: lo prestado y su devolución.")),),
+    "reportes": (Figura("reportes.png", "Reportes", (
+        "Elige el reporte. El corte de caja lo puede sacar cualquiera.",
+        "Elige las fechas.",
+        "Presiona «Ver reporte».",
+        "Guárdalo en Excel o en PDF para imprimirlo o mandarlo.")),),
+    "ajustes": (
+        Figura("ajustes.png", "Ajustes", (
+            "Una pestaña por tema: datos del club, categorías, recargos, conceptos, usuarios…",
+            "Después de cambiar algo, «Guardar cambios».")),
+        Figura("computadoras.png", "Pestaña «Computadoras»: otra computadora al mismo tiempo", (
+            "Marca la casilla para que otra computadora del club trabaje con estos datos.",
+            "El nombre y la dirección que se escriben en la otra computadora.",
+            "«Generar código» y escríbelo en la otra computadora. Sirve una vez y por 10 minutos.",
+            "Las computadoras conectadas. Si una ya no se usa: elígela y «Desvincular…».")),
+    ),
+    "respaldos": (Figura("respaldos.png", "Respaldos", (
+        "Los respaldos: se hacen solos al abrir y al cerrar el programa.",
+        "«Respaldar ahora» antes de hacer algo delicado.",
+        "«Elegir USB…»: la USB del club. Cada vez que la conectes se copian solos.",
+        "«Restaurar…»: regresa los datos a como estaban en el respaldo elegido.")),),
+}
+
+TEMAS = [Tema(t.clave, t.titulo, t.html, FIGURAS.get(t.clave, ())) for t in TEMAS]

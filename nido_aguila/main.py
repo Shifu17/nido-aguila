@@ -10,11 +10,12 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from nido_aguila import __version__
 from nido_aguila.datos.conexion import ErrorBase, abrir, ruta_base, transaccion
-from nido_aguila.red.cliente import ConexionRemota
-from nido_aguila.red.servidor import PUERTO, Servidor
+from nido_aguila.red.cliente import ConexionRemota, emparejar, leer_vinculo, separar_direccion
+from nido_aguila.red.remota import es_remota
+from nido_aguila.red.servidor import Servidor
 from nido_aguila.recursos import ruta
 from nido_aguila.ui.estilos import QSS
-from nido_aguila.servicios import actualizador, respaldo
+from nido_aguila.servicios import actualizador, documentos, respaldo
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.ui.login import pedir_sesion
@@ -88,30 +89,51 @@ def _atender_segunda_pc() -> Servidor | None:
 
 
 def _segunda_pc(app: QApplication, principal: str) -> int:
-    """Etapa 11, prueba de concepto: con NIDO_PRINCIPAL=<ip>[:puerto] los datos son los de la principal.
+    """Etapa 11: con NIDO_PRINCIPAL los datos son los de la principal con la que se emparejó esta PC.
 
-    Aquí no hay base, respaldos ni actualización: todo eso pasa en la principal."""
-    host, _, puerto = principal.partition(":")
-    con = ConexionRemota.conectar(host, int(puerto) if puerto.isdigit() else PUERTO)
+    Aquí no hay base ni respaldos: eso pasa en la principal. Para emparejarla: NIDO_PRINCIPAL=<ip>[:puerto] y
+    NIDO_CODIGO=<el código que muestra la principal> (las pantallas para hacerlo son la parte 3)."""
+    vinculo = leer_vinculo()
+    codigo = os.environ.get("NIDO_CODIGO", "").strip()
+    try:
+        if codigo and (vinculo is None or (vinculo.host, vinculo.puerto) != separar_direccion(principal)):
+            vinculo = emparejar(principal, codigo)
+    except ErrorUsuario as e:
+        QMessageBox.warning(None, "Nido Águila", str(e))
+        return 1
+    if vinculo is None:
+        QMessageBox.warning(None, "Nido Águila", "Esta computadora todavía no está emparejada con la principal.")
+        return 1
+    documentos.vaciar_temporal()
+    con = ConexionRemota.conectar(vinculo)
+    # Las dos PC deben tener la misma versión: la segunda también se actualiza sola al abrir.
+    actualizar = actualizador.es_programa_instalado() and not os.environ.get("NIDO_SIN_ACTUALIZAR")
+    if actualizar and buscar_al_abrir() and instalar_pendiente(con, abrir_despues=True):
+        con.close()
+        return 0
     try:
         while True:
             sesion = pedir_sesion(con)
             if sesion is None:
                 return 0
             ventana = VentanaPrincipal(con, sesion)
-            ventana.setWindowTitle(f"{ventana.windowTitle()} — conectada a la PC principal ({host})")
+            ventana.setWindowTitle(f"{ventana.windowTitle()} — conectada a la PC principal ({vinculo.host})")
             ventana.showMaximized()
             app.exec()
+            con.salir()
             if not ventana.cerrar_sesion_pedido:
                 return 0
     finally:
+        if actualizar:
+            instalar_pendiente(con, abrir_despues=False)
         con.close()
+        documentos.vaciar_temporal()
 
 
 def instalar_pendiente(con: sqlite3.Connection, abrir_despues: bool) -> bool:
     """Si hay un instalador nuevo ya descargado y revisado, respalda y lo abre. True si se abrió.
 
-    Sin respaldo no se actualiza (se intenta la próxima vez). Nunca impide abrir ni cerrar el programa.
+    Sin respaldo no se actualiza (se intenta la próxima vez); en la segunda PC no hay base que respaldar. Nunca impide abrir ni cerrar el programa.
     Al abrir se intenta una sola vez por instalador: si esa instalación falló, el programa se reabriría
     y volvería a intentarlo sin fin; entonces se espera al cierre, que no reabre el programa."""
     if actualizador.instalador_abierto is not None:
@@ -123,13 +145,17 @@ def instalar_pendiente(con: sqlite3.Connection, abrir_despues: bool) -> bool:
     intento = actualizador.marca_intento(instalador)
     if abrir_despues and intento.exists():
         return False
+    remota = es_remota(con)
     try:
-        respaldo.crear(con, "antes-de-actualizar")
+        if not remota:
+            respaldo.crear(con, "antes-de-actualizar")
         if abrir_despues:
             intento.touch()
         actualizador.instalar(instalador, abrir_despues)
     except (ErrorUsuario, actualizador.ErrorActualizacion, OSError):
         return False
+    if remota:
+        return True
     try:
         with transaccion(con):
             registrar(con, None, "actualización automática", f"{__version__} → {version}")

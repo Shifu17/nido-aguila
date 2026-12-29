@@ -179,7 +179,8 @@ def logos(con: sqlite3.Connection) -> list[Path]:
 
 
 def guardar_logo(con: sqlite3.Connection, por: Sesion, origen: str | Path, segundo: bool = False) -> Path:
-    """Copia la imagen elegida a la carpeta de datos (así no depende de dónde estaba)."""
+    """Copia la imagen elegida a la carpeta de datos (así no depende de dónde estaba). En la segunda PC la imagen
+    viaja a la principal; regresa la copia local que se muestra."""
     requiere_admin(por)
     origen = Path(origen)
     extension = origen.suffix.lower()
@@ -189,15 +190,39 @@ def guardar_logo(con: sqlite3.Connection, por: Sesion, origen: str | Path, segun
         raise ErrorUsuario("No se encontró la imagen.")
     if origen.stat().st_size > MAX_LOGO_BYTES:
         raise ErrorUsuario("La imagen pesa más de 5 MB; usa una más ligera.")
-    clave = _clave_logo(segundo)
-    nombre = f"{clave}{extension}"
-    destino = carpeta_de(con) / nombre
+    if isinstance(con, Remota):
+        guardar_logo_contenido(con, por, extension, origen.read_bytes(), segundo)
+        con.archivos.pop(_clave_logo(segundo), None)        # se vuelve a pedir el nuevo
+        return logo(con, segundo)
+    destino = carpeta_de(con) / f"{_clave_logo(segundo)}{extension}"
     if origen.resolve() != destino.resolve():
         shutil.copyfile(origen, destino)
+    _anotar_logo(con, por, destino.name, segundo)
+    return destino
+
+
+@remota
+def guardar_logo_contenido(con: sqlite3.Connection, por: Sesion, extension: str, contenido: bytes,
+                           segundo: bool = False) -> None:
+    """Lo de `guardar_logo` con la imagen que mandó la segunda PC."""
+    requiere_admin(por)
+    extension = extension.lower()
+    if extension not in EXTENSIONES_LOGO:
+        raise ErrorUsuario("El logo debe ser una imagen PNG o JPG.")
+    if len(contenido) > MAX_LOGO_BYTES:
+        raise ErrorUsuario("La imagen pesa más de 5 MB; usa una más ligera.")
+    destino = carpeta_de(con) / f"{_clave_logo(segundo)}{extension}"
+    temporal = destino.with_name(destino.name + ".tmp")
+    temporal.write_bytes(contenido)
+    temporal.replace(destino)
+    _anotar_logo(con, por, destino.name, segundo)
+
+
+def _anotar_logo(con: sqlite3.Connection, por: Sesion, nombre: str, segundo: bool) -> None:
+    clave = _clave_logo(segundo)
     with transaccion(con):
         _poner(con, clave, nombre)
         registrar(con, por, f"cambio de {LOGOS[clave][1]}")
-    return destino
 
 
 # --- Categorías ----------------------------------------------------------------------

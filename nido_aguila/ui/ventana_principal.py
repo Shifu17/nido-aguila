@@ -103,9 +103,9 @@ class VentanaPrincipal(QMainWindow):
         self.temas[self.busqueda] = "inicio"
         if sesion.es_admin:                          # carga, respaldos y ajustes: solo administradores
             self._grupo_menu(menu, "Sistema")
-            if not es_remota(con):                   # en la segunda PC: se hacen en la principal
-                self.carga = PaginaCarga(con, sesion)
-                self._seccion(menu, "carga", "Carga masiva", self.carga, "file-spreadsheet")
+            self.carga = PaginaCarga(con, sesion)
+            self._seccion(menu, "carga", "Carga masiva", self.carga, "file-spreadsheet")
+            if not es_remota(con):                   # en la segunda PC: los respaldos se hacen en la principal
                 self.respaldos = PaginaRespaldos(con, sesion, self._despues_de_restaurar)
                 self._seccion(menu, "respaldos", "Respaldos", self.respaldos, "hard-drive")
             self.ajustes = PaginaAjustes(con, sesion)

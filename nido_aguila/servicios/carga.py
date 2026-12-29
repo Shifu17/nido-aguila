@@ -13,6 +13,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.paleta import AMARILLO, AMARILLO_CLARO, BORDE, MARINO, SUAVE, sin_gato
 from nido_aguila.servicios import jugadores as jug
 from nido_aguila.servicios import ficha_medica, respaldo
@@ -276,13 +277,21 @@ class _Deshacer(Exception):
 
 
 def revisar(con: sqlite3.Connection, por: Sesion | None, ruta: Path) -> Revision:
-    """Qué pasaría al cargar el archivo. No guarda nada."""
+    """Qué pasaría al cargar el archivo. No guarda nada. El Excel se lee en esta PC; la revisión se hace donde está
+    la base (en la segunda PC, en la principal)."""
+    requiere_admin(por)
+    return revisar_filas(con, por, ruta.name, leer(ruta))
+
+
+@remota
+def revisar_filas(con: sqlite3.Connection, por: Sesion | None, archivo: str, filas: list[Fila]) -> Revision:
     sesion = requiere_admin(por)
-    filas = leer(ruta)
+    if len(filas) > MAX_FILAS:
+        raise ErrorUsuario(f"El archivo tiene más de {MAX_FILAS} jugadores: divídelo en varios.")
     resultado: Revision | None = None
     try:
         with transaccion(con):
-            resultado = _procesar(con, sesion, ruta.name, filas)
+            resultado = _procesar(con, sesion, archivo, filas)
             raise _Deshacer
     except _Deshacer:
         pass
@@ -290,11 +299,14 @@ def revisar(con: sqlite3.Connection, por: Sesion | None, ruta: Path) -> Revision
     return resultado
 
 
+@remota
 def cargar(con: sqlite3.Connection, por: Sesion | None, revision: Revision) -> Revision:
     """Guarda los jugadores sin problemas (todos o ninguno, si algo falla) y antes hace un respaldo.
 
     Los datos pudieron cambiar desde la revisión: todo se vuelve a comprobar y se devuelve lo que pasó."""
     sesion = requiere_admin(por)
+    if len(revision.filas) > MAX_FILAS:
+        raise ErrorUsuario(f"El archivo tiene más de {MAX_FILAS} jugadores: divídelo en varios.")
     pendientes = [replace(f, estado=NUEVO, mensaje="") if f.estado == NUEVO else f for f in revision.filas]
     if not any(f.estado == NUEVO for f in pendientes):
         raise ErrorUsuario("No hay jugadores nuevos por cargar.")

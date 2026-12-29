@@ -2,18 +2,33 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+
+# En la segunda PC la fecha y la hora son las de la principal (vencimientos, recargos, «hoy» de las pantallas):
+# cada respuesta de la principal trae su hora y aquí se guarda la diferencia con el reloj de esta PC.
+_desfase = timedelta(0)
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
          "octubre", "noviembre", "diciembre"]
 
 
+def ajustar_reloj(de_la_principal: datetime | None) -> None:
+    """Usa la hora de la principal (None: la de esta PC). Diferencias de menos de 2 segundos no cuentan."""
+    global _desfase
+    diferencia = de_la_principal - datetime.now() if de_la_principal else timedelta(0)
+    _desfase = diferencia if abs(diferencia) >= timedelta(seconds=2) else timedelta(0)
+
+
+def momento() -> datetime:
+    return datetime.now() + _desfase
+
+
 def ahora() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return momento().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def hoy() -> date:
-    return date.today()
+    return momento().date()
 
 
 def iso(d: date) -> str:

@@ -460,6 +460,30 @@ CREATE TABLE comunicados (
 CREATE INDEX ix_comunicados_jugador ON comunicados (jugador_id, fecha);
 """
 
+M009_DOS_COMPUTADORAS = """
+-- Etapa 11: las PC emparejadas con la principal. El secreto de cada una se guarda solo como huella SHA-256 (es
+-- aleatorio y largo); desvincular una la deja sin acceso, pero no se borra (queda quién estuvo conectado).
+CREATE TABLE equipos (
+  id INTEGER PRIMARY KEY,
+  nombre TEXT NOT NULL,
+  secreto_hash TEXT NOT NULL UNIQUE,
+  creado TEXT NOT NULL,
+  ultimo_uso TEXT,
+  desvinculado TEXT
+);
+
+-- Lo que la segunda PC ya hizo: se guarda en la misma transacción que el cambio, así que si se corta la red y
+-- repite la petición recibe la misma respuesta y no se cobra dos veces (aunque se haya reiniciado la principal).
+CREATE TABLE operaciones_remotas (
+  equipo_id INTEGER NOT NULL REFERENCES equipos(id),
+  op TEXT NOT NULL,
+  respuesta TEXT NOT NULL,
+  creado TEXT NOT NULL,
+  PRIMARY KEY (equipo_id, op)
+);
+CREATE INDEX ix_operaciones_remotas_creado ON operaciones_remotas (creado);
+"""
+
 MIGRACIONES: list[tuple[int, str, str]] = [
     (1, "inicial", M001_INICIAL),
     (2, "segundo teléfono del tutor", M002_TUTORES),
@@ -469,4 +493,5 @@ MIGRACIONES: list[tuple[int, str, str]] = [
     (6, "código de recuperación", M006_RECUPERACION),
     (7, "CURP, grupos, recargos y documentos", M007_CURP_GRUPOS_RECARGOS_DOCUMENTOS),
     (8, "mensualidad única, datos del tutor y comunicados", M008_MENSUALIDAD_UNICA_TUTOR_COMUNICADOS),
+    (9, "dos computadoras", M009_DOS_COMPUTADORAS),
 ]

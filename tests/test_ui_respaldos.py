@@ -207,6 +207,17 @@ def test_al_abrir_se_intenta_una_sola_vez(con, descargas, monkeypatch):
     assert instalar_pendiente(con, abrir_despues=False) and abiertos[-1] == (exe, False)
 
 
+def test_la_segunda_pc_se_actualiza_sin_respaldo_propio(descargas):
+    """En la segunda PC no hay base: se instala igual (las dos PC deben tener la misma versión)."""
+    from nido_aguila.main import instalar_pendiente
+    from nido_aguila.red.cliente import ConexionRemota, Vinculo
+    carpeta, abiertos = descargas
+    exe = carpeta / "NidoAguila-Setup-99.0.0.exe"
+    exe.write_bytes(b"x")
+    remota = ConexionRemota.conectar(Vinculo("127.0.0.1", 9, "0" * 64, "x"), limite=1)
+    assert instalar_pendiente(remota, abrir_despues=False) and abiertos == [(exe, False)]
+
+
 def test_buscador_descarga_sin_avisar_y_sin_red_no_truena(monkeypatch, tmp_path):
     monkeypatch.setattr(actualizador, "descargar_si_hay", lambda c, **_k: c / "NidoAguila-Setup-9.9.0.exe")
     assert ui_resp.BuscadorActualizaciones(tmp_path).descargar() == tmp_path / "NidoAguila-Setup-9.9.0.exe"

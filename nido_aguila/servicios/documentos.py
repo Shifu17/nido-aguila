@@ -6,14 +6,13 @@ los respaldos. Abrir un archivo queda en la bitácora (son datos personales de m
 """
 from __future__ import annotations
 
-import shutil
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from nido_aguila.datos.conexion import transaccion
-from nido_aguila.red.remota import remota
+from nido_aguila.datos.conexion import carpeta_datos, transaccion
+from nido_aguila.red.remota import Remota, remota
 from nido_aguila.servicios.ajustes import carpeta_de
 from nido_aguila.servicios.ficha_medica import tiene_consentimiento
 from nido_aguila.servicios.bitacora import registrar
@@ -109,13 +108,24 @@ def de_jugador(con: sqlite3.Connection, jugador_id: int) -> dict[int, Documento]
             for f in filas}
 
 
-def _copiar_archivo(con: sqlite3.Connection, numero: int, tipo_id: int, origen: Path) -> str:
+def leer_archivo(origen: str | Path, maximo: int = MAX_BYTES) -> tuple[str, bytes]:
+    """La extensión y el contenido de un escaneo elegido en esta PC (se revisan también al guardarlo)."""
+    origen = Path(origen)
     extension = origen.suffix.lower()
     if extension not in EXTENSIONES:
         raise ErrorUsuario("El archivo debe ser PDF o una imagen JPG o PNG.")
     if not origen.is_file():
         raise ErrorUsuario("No se encontró el archivo.")
-    if origen.stat().st_size > MAX_BYTES:
+    if origen.stat().st_size > maximo:
+        raise ErrorUsuario("El archivo pesa más de 10 MB. Escanéalo con menos resolución o en blanco y negro.")
+    return extension, origen.read_bytes()
+
+
+def _guardar_archivo(con: sqlite3.Connection, numero: int, tipo_id: int, extension: str, contenido: bytes) -> str:
+    extension = extension.lower()
+    if extension not in EXTENSIONES:
+        raise ErrorUsuario("El archivo debe ser PDF o una imagen JPG o PNG.")
+    if len(contenido) > MAX_BYTES:
         raise ErrorUsuario("El archivo pesa más de 10 MB. Escanéalo con menos resolución o en blanco y negro.")
     destino_dir = carpeta(con)
     destino_dir.mkdir(parents=True, exist_ok=True)
@@ -126,16 +136,23 @@ def _copiar_archivo(con: sqlite3.Connection, numero: int, tipo_id: int, origen: 
         n += 1
         nombre = f"jugador{numero}_doc{tipo_id}_{marca}_{n}{extension}"
     temporal = destino_dir / (nombre + ".tmp")
-    shutil.copyfile(origen, temporal)
+    temporal.write_bytes(contenido)
     temporal.replace(destino_dir / nombre)
     return nombre
 
 
 def registrar_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tipo_id: int,
                         entregado: date | None = None, archivo: str | Path | None = None) -> None:
-    """Marca un documento como entregado. Con `archivo`, guarda una copia del escaneo (si ya había uno,
-    el nuevo lo sustituye en la lista, pero el anterior no se borra de la carpeta). El escaneo exige que el
-    tutor haya firmado el aviso de privacidad, como la ficha médica."""
+    """Marca un documento como entregado. Con `archivo` (un escaneo de esta PC), guarda una copia: en la segunda PC
+    el contenido viaja a la principal. Si ya había uno, el nuevo lo sustituye en la lista, pero el anterior no se
+    borra de la carpeta. El escaneo exige que el tutor haya firmado el aviso de privacidad, como la ficha médica."""
+    guardar_documento(con, por, jugador_id, tipo_id, entregado, leer_archivo(archivo) if archivo else None)
+
+
+@remota
+def guardar_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tipo_id: int,
+                      entregado: date | None = None, archivo: tuple[str, bytes] | None = None) -> None:
+    """Lo de `registrar_documento`, con el escaneo como (extensión, contenido)."""
     sesion = _requiere_sesion(por)
     entregado = entregado or hoy()
     if entregado > hoy():
@@ -148,7 +165,7 @@ def registrar_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id:
     if archivo and not tiene_consentimiento(con, jugador_id):
         raise ErrorUsuario("Para guardar el escaneo, el tutor debe firmar antes el aviso de privacidad (se registra en "
                            "Jugadores, «Tutores y familias»). Sin la firma puedes usar «Marcar entregado».")
-    nombre = _copiar_archivo(con, j.numero, tipo_id, Path(archivo)) if archivo else None
+    nombre = _guardar_archivo(con, j.numero, tipo_id, *archivo) if archivo else None
     if nombre is None and anterior is not None:
         nombre = anterior.archivo
     with transaccion(con):
@@ -176,7 +193,16 @@ def quitar_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id: in
 
 
 def ruta_archivo(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tipo_id: int) -> Path:
-    """El archivo escaneado para abrirlo. La consulta queda en la bitácora."""
+    """El archivo escaneado para abrirlo. La consulta queda en la bitácora.
+
+    En la segunda PC se pide a la principal y se deja en una carpeta temporal de esta PC (`carpeta_temporal`),
+    que se vacía al abrir y al cerrar el programa."""
+    if isinstance(con, Remota):
+        nombre, contenido = contenido_documento(con, por, jugador_id, tipo_id)
+        destino = carpeta_temporal() / Path(nombre).name
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_bytes(contenido)
+        return destino
     sesion = _requiere_sesion(por)
     j = obtener_jugador(con, jugador_id)
     doc = de_jugador(con, jugador_id).get(tipo_id)
@@ -188,6 +214,28 @@ def ruta_archivo(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, t
     with transaccion(con):
         registrar(con, sesion, "consulta de documento", f"#{j.numero} {j.nombre}: {doc.tipo}")
     return ruta
+
+
+@remota
+def contenido_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tipo_id: int) -> tuple[str, bytes]:
+    """El escaneo (nombre y contenido) para la segunda PC. La consulta queda en la bitácora."""
+    ruta = ruta_archivo(con, por, jugador_id, tipo_id)
+    return ruta.name, ruta.read_bytes()
+
+
+def carpeta_temporal() -> Path:
+    """En la segunda PC: los escaneos que se abrieron (datos de menores: no se quedan en esta PC)."""
+    return carpeta_datos() / "de-la-principal" / "documentos"
+
+
+def vaciar_temporal() -> None:
+    lugar = carpeta_temporal()
+    if lugar.is_dir():
+        for archivo in lugar.iterdir():
+            try:
+                archivo.unlink()
+            except OSError:
+                pass                # abierto en el visor: se borra la próxima vez
 
 
 @remota

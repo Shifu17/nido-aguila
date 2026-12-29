@@ -11,7 +11,8 @@ import pytest
 
 from nido_aguila import __version__
 from nido_aguila.red import codec
-from nido_aguila.red.cliente import ConexionRemota, ErrorConexion, ErrorSesion
+from nido_aguila.red import cliente
+from nido_aguila.red.cliente import ConexionRemota, ErrorConexion, ErrorEquipo, ErrorSesion, Vinculo
 from nido_aguila.red.remota import REGISTRO
 from nido_aguila.red.servidor import Peticion, Servidor
 from nido_aguila.servicios import cargos as cg
@@ -55,8 +56,20 @@ def test_lista_cerrada_sin_respaldos_ni_archivos():
     import nido_aguila.servicios.todas  # noqa: F401
     assert "cobros.cobrar" in REGISTRO and "jugadores.buscar_jugadores" in REGISTRO
     for prohibida in ("respaldo.restaurar", "respaldo.crear", "bitacora.registrar", "ajustes.guardar_logo",
-                      "documentos.registrar_documento", "carga.cargar"):
+                      "documentos.registrar_documento", "documentos.ruta_archivo", "carga.revisar",
+                      "equipos.desvincular", "equipos.registrar_equipo"):
         assert prohibida not in REGISTRO
+
+
+def test_el_servidor_conoce_todas_las_funciones_sin_las_pantallas():
+    """La lista del servidor no puede depender de qué pantallas se importaron antes."""
+    codigo = ("import nido_aguila.red.servidor, sys; from nido_aguila.red.remota import REGISTRO; "
+              "print(len(REGISTRO)); sys.exit('PySide6' in sys.modules)")
+    hecho = subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, capture_output=True, text=True, timeout=60)
+    import nido_aguila.servicios.todas  # noqa: F401
+    import nido_aguila.ui.ventana_principal  # noqa: F401
+    assert hecho.returncode == 0, hecho.stderr
+    assert int(hecho.stdout) == len(REGISTRO)
 
 
 # --- servidor y conexión remota --------------------------------------------------------------------------------
@@ -81,18 +94,25 @@ def familia(con: sqlite3.Connection) -> dict[str, int]:
 
 
 @pytest.fixture
-def servidor(con: sqlite3.Connection, tmp_path):
+def servidor(con: sqlite3.Connection, tmp_path, monkeypatch):
+    monkeypatch.setenv("NIDO_CARPETA", str(tmp_path / "segunda"))      # la carpeta de datos de la segunda PC
     s = Servidor(tmp_path / "club.db", host="127.0.0.1", puerto=0).iniciar()
     yield s
     s.detener()
 
 
-def _remota(servidor: Servidor) -> ConexionRemota:
-    return ConexionRemota.conectar("127.0.0.1", servidor.puerto, limite=10)
+@pytest.fixture
+def vinculo(servidor: Servidor, admin) -> Vinculo:
+    """La segunda PC, emparejada con el código que generó un administrador en la principal."""
+    return cliente.emparejar(f"127.0.0.1:{servidor.puerto}", servidor.nuevo_codigo(admin), "Caja 2")
 
 
-def test_entrar_y_leer_igual_que_en_la_principal(con, servidor, admin, familia):
-    remota = _remota(servidor)
+def _remota(vinculo: Vinculo) -> ConexionRemota:
+    return ConexionRemota.conectar(vinculo, limite=10)
+
+
+def test_entrar_y_leer_igual_que_en_la_principal(con, vinculo, admin, familia):
+    remota = _remota(vinculo)
     with pytest.raises(ErrorSesion):
         jugadores.buscar_jugadores(remota)                   # sin entrar no se obtiene nada
     with pytest.raises(ErrorUsuario, match="Usuario o contraseña"):
@@ -103,8 +123,8 @@ def test_entrar_y_leer_igual_que_en_la_principal(con, servidor, admin, familia):
     assert cobros.adeudos_de_tutor(remota, familia["tutor"]) == cobros.adeudos_de_tutor(con, familia["tutor"])
 
 
-def test_cobrar_desde_la_segunda_pc(con, servidor, admin, familia):
-    remota = _remota(servidor)
+def test_cobrar_desde_la_segunda_pc(con, vinculo, admin, familia):
+    remota = _remota(vinculo)
     sesion = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
     pago = cobros.cobrar(remota, sesion, familia["tutor"], {familia["cargo"]: 50000}, "efectivo")
     recibo = cobros.obtener_recibo(con, pago)                # se guardó en la base de la principal
@@ -115,8 +135,8 @@ def test_cobrar_desde_la_segunda_pc(con, servidor, admin, familia):
         cobros.cobrar(remota, sesion, familia["tutor"], {familia["cargo"]: 1}, "trueque")
 
 
-def test_la_sesion_es_la_del_token_no_la_que_manda_la_otra_pc(con, servidor, admin, cajero):
-    remota = _remota(servidor)
+def test_la_sesion_es_la_del_token_no_la_que_manda_la_otra_pc(con, vinculo, admin, cajero):
+    remota = _remota(vinculo)
     usuarios.iniciar_sesion(remota, "caja", "cajera1")
     falsa = usuarios.Sesion(admin.id, "oscar", "Oscar Elías", "admin")
     with pytest.raises(ErrorPermiso):
@@ -126,8 +146,8 @@ def test_la_sesion_es_la_del_token_no_la_que_manda_la_otra_pc(con, servidor, adm
     assert [u.usuario for u in usuarios.listar_usuarios(con)] == ["caja", "oscar"]
 
 
-def test_solo_funciones_de_la_lista(servidor, admin):
-    remota = _remota(servidor)
+def test_solo_funciones_de_la_lista(vinculo, admin):
+    remota = _remota(vinculo)
     usuarios.iniciar_sesion(remota, "oscar", "secreta1")
     for nombre in ("respaldo.restaurar", "bitacora.registrar", "os.system", "usuarios._obtener"):
         with pytest.raises(ErrorPermiso, match="no se puede pedir"):
@@ -136,38 +156,47 @@ def test_solo_funciones_de_la_lista(servidor, admin):
         remota.execute("SELECT * FROM usuarios")             # la segunda PC no tiene base propia
 
 
-def test_operacion_repetida_no_cobra_dos_veces(con, servidor, admin, familia):
-    remota = _remota(servidor)
+def test_operacion_repetida_no_cobra_dos_veces(con, servidor, vinculo, admin, familia, tmp_path):
+    remota = _remota(vinculo)
     usuarios.iniciar_sesion(remota, "oscar", "secreta1")
     args = codec.codificar((admin, familia["tutor"], {familia["cargo"]: 100}, "efectivo"))
-    p = Peticion("cobros.cobrar", args, codec.codificar({}), remota.token, "op-1")
+    p = Peticion("cobros.cobrar", args, codec.codificar({}), remota.token, "op-1", vinculo.secreto)
     primera, repetida = servidor.atender(p), servidor.atender(p)   # se cortó la red y la otra PC reintentó
     assert primera == repetida and "ok" in primera
     assert con.execute("SELECT COUNT(*) FROM pagos").fetchone()[0] == 1
-    ajena = servidor.atender(Peticion("cobros.cobrar", args, codec.codificar({}), None, "op-1"))
-    assert "ok" not in ajena and ajena["error"]["tipo"] == "ErrorSesion"   # otra sesión no ve esa respuesta
+    # Se reinicia la principal (las sesiones se pierden) y llega el reintento: tampoco se cobra otra vez.
+    servidor.detener()
+    otra = Servidor(tmp_path / "club.db", host="127.0.0.1", puerto=0).iniciar()
+    try:
+        assert otra.atender(p) == primera
+        assert con.execute("SELECT COUNT(*) FROM pagos").fetchone()[0] == 1
+        consulta = Peticion("cobros.obtener_recibo", codec.codificar((1,)), codec.codificar({}), None, "op-2",
+                            vinculo.secreto)
+        assert otra.atender(consulta)["error"]["tipo"] == "ErrorSesion"   # hay que volver a entrar
+    finally:
+        otra.detener()
+    servidor.iniciar = lambda: servidor        # el fixture lo vuelve a detener: que no truene
+    servidor.detener = lambda: None
 
 
-def test_versiones_distintas_no_entran(servidor, admin, monkeypatch):
-    import nido_aguila.red.cliente as cliente
+def test_versiones_distintas_no_entran(vinculo, admin, monkeypatch):
     monkeypatch.setattr(cliente, "__version__", "0.9.0")
     with pytest.raises(ErrorUsuario, match=f"principal tiene la {__version__} y esta la 0.9.0"):
-        usuarios.iniciar_sesion(_remota(servidor), "oscar", "secreta1")
+        usuarios.iniciar_sesion(_remota(vinculo), "oscar", "secreta1")
 
 
 def test_sin_la_principal_avisa_y_no_se_congela(monkeypatch):
-    import nido_aguila.red.cliente as cliente
     monkeypatch.setattr(cliente.time, "sleep", lambda _s: None)
-    remota = ConexionRemota.conectar("127.0.0.1", 9, limite=1)      # nadie escucha en ese puerto
+    remota = ConexionRemota.conectar(Vinculo("127.0.0.1", 9, "0" * 64, "x"), limite=1)   # nadie escucha ahí
     with pytest.raises(ErrorConexion, match="no se guardó"):
         usuarios.iniciar_sesion(remota, "oscar", "secreta1")
 
 
-def test_mismo_adeudo_desde_dos_cajas_nunca_se_paga_de_mas(con, servidor, admin, familia):
+def test_mismo_adeudo_desde_dos_cajas_nunca_se_paga_de_mas(con, vinculo, admin, familia):
     resultados: list[str] = []
 
     def caja() -> None:
-        r = _remota(servidor)
+        r = _remota(vinculo)
         s = usuarios.iniciar_sesion(r, "oscar", "secreta1")
         try:
             cobros.cobrar(r, s, familia["tutor"], {familia["mensualidad"]: 60000}, "efectivo")
@@ -187,19 +216,20 @@ def test_mismo_adeudo_desde_dos_cajas_nunca_se_paga_de_mas(con, servidor, admin,
 
 CLIENTE = """
 import sys
-from nido_aguila.red.cliente import ConexionRemota
+from nido_aguila.red.cliente import ConexionRemota, Vinculo
 from nido_aguila.servicios import cobros, usuarios
-puerto, tutor, cargo, veces = map(int, sys.argv[1:])
-r = ConexionRemota.conectar("127.0.0.1", puerto)
+huella, secreto = sys.argv[1:3]
+puerto, tutor, cargo, veces = map(int, sys.argv[3:])
+r = ConexionRemota.conectar(Vinculo("127.0.0.1", puerto, huella, secreto))
 s = usuarios.iniciar_sesion(r, "oscar", "secreta1")
 for _ in range(veces):
     cobros.cobrar(r, s, tutor, {cargo: 1}, "efectivo")
 """
 
 
-def test_folios_consecutivos_con_dos_cajas_a_la_vez(con, servidor, admin, familia, tmp_path):
+def test_folios_consecutivos_con_dos_cajas_a_la_vez(con, servidor, vinculo, admin, familia, tmp_path):
     veces = 150
-    otra_pc = subprocess.Popen([sys.executable, "-c", CLIENTE, str(servidor.puerto), str(familia["tutor"]),
+    otra_pc = subprocess.Popen([sys.executable, "-c", CLIENTE, vinculo.huella, vinculo.secreto, str(servidor.puerto), str(familia["tutor"]),
                                 str(familia["cargo"]), str(veces)], cwd=RAIZ, stderr=subprocess.PIPE, text=True)
     local = sqlite3.connect(tmp_path / "club.db", isolation_level=None, timeout=10)   # la caja de la principal
     local.row_factory = sqlite3.Row
@@ -218,7 +248,7 @@ def test_folios_consecutivos_con_dos_cajas_a_la_vez(con, servidor, admin, famili
 
 # --- pantallas en la segunda PC ---------------------------------------------------------------------------------
 
-def test_pantallas_abren_desde_la_segunda_pc(con, servidor, admin, familia, monkeypatch, tmp_path):
+def test_pantallas_abren_desde_la_segunda_pc(con, vinculo, admin, familia, monkeypatch, tmp_path):
     from PySide6.QtWidgets import QApplication
 
     from nido_aguila.ui.estilos import QSS
@@ -226,15 +256,14 @@ def test_pantallas_abren_desde_la_segunda_pc(con, servidor, admin, familia, monk
     app = QApplication.instance() or QApplication([])
     assert isinstance(app, QApplication)
     app.setStyleSheet(QSS)
-    monkeypatch.setenv("NIDO_CARPETA", str(tmp_path / "segunda"))
     fallas: list[str] = []
     import nido_aguila.ui.comun as comun
     monkeypatch.setattr(comun.QMessageBox, "critical", lambda *a, **k: fallas.append(str(a[2])))
     monkeypatch.setattr(comun.QMessageBox, "warning", lambda *a, **k: fallas.append(str(a[2])))
-    remota = _remota(servidor)
+    remota = _remota(vinculo)
     sesion = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
     v = VentanaPrincipal(remota, sesion)
-    assert "respaldos" not in v.botones and "carga" not in v.botones   # se hacen en la principal
+    assert "respaldos" not in v.botones and "carga" in v.botones   # los respaldos se hacen en la principal
     assert not v.reloj_usb.isActive()
     for clave in v.botones:
         v.ir(clave)
@@ -243,15 +272,190 @@ def test_pantallas_abren_desde_la_segunda_pc(con, servidor, admin, familia, monk
     assert v.cobro.cobrar.tabla_familias.rowCount() == 1             # los datos son los de la principal
 
 
-def test_archivos_de_la_segunda_pc_se_quedan_en_ella(con, servidor, admin, monkeypatch, tmp_path):
+def test_archivos_de_la_segunda_pc_se_quedan_en_ella(con, vinculo, admin, monkeypatch, tmp_path):
     from nido_aguila.servicios import ajustes
     propia = tmp_path / "segunda"
-    monkeypatch.setenv("NIDO_CARPETA", str(propia))
     logo = tmp_path / "logo.png"
     logo.write_bytes(b"\x89PNG logo del club")
     ajustes.guardar_logo(con, admin, logo)
-    remota = _remota(servidor)
+    remota = _remota(vinculo)
     usuarios.iniciar_sesion(remota, "oscar", "secreta1")
     copia = ajustes.logos(remota)[0]                       # el logo viaja y se guarda una copia local
     assert copia.parent == propia / "de-la-principal" and copia.read_bytes() == logo.read_bytes()
     assert ajustes.carpeta_de(remota) == propia             # PDF y reportes de esta PC, en esta PC
+
+
+# --- emparejar, cifrado y sesiones (parte 2) -------------------------------------------------------------------
+
+def test_emparejar_exige_el_codigo_y_solo_sirve_una_vez(servidor, admin, cajero):
+    direccion = f"127.0.0.1:{servidor.puerto}"
+    with pytest.raises(ErrorPermiso):
+        servidor.nuevo_codigo(cajero)                      # solo un administrador lo genera
+    with pytest.raises(ErrorUsuario, match="No hay un código vigente"):
+        cliente.emparejar(direccion, "ABCD-EFGH-JKLM")
+    codigo = servidor.nuevo_codigo(admin)
+    with pytest.raises(ErrorUsuario, match="no coincide"):
+        cliente.emparejar(direccion, "ABCD-EFGH-JKLM")
+    v = cliente.emparejar(direccion, codigo.lower().replace("-", " "), "Caja 2")   # como lo escriban
+    assert v.huella == servidor.huella and cliente.leer_vinculo() == v
+    with pytest.raises(ErrorUsuario, match="No hay un código vigente"):
+        cliente.emparejar(direccion, codigo)               # ya se usó
+
+
+def test_cinco_intentos_con_codigo_equivocado_lo_anulan(servidor, admin):
+    direccion = f"127.0.0.1:{servidor.puerto}"
+    codigo = servidor.nuevo_codigo(admin)
+    for _ in range(4):
+        with pytest.raises(ErrorUsuario, match="no coincide"):
+            cliente.emparejar(direccion, "ABCD-EFGH-JKLM")
+    with pytest.raises(ErrorUsuario, match="5 intentos"):
+        cliente.emparejar(direccion, "ABCD-EFGH-JKLM")
+    with pytest.raises(ErrorUsuario, match="No hay un código vigente"):
+        cliente.emparejar(direccion, codigo)
+
+
+def test_sin_emparejar_o_desvinculada_no_obtiene_nada(con, servidor, vinculo, admin):
+    from nido_aguila.servicios import equipos
+    ajena = ConexionRemota.conectar(Vinculo("127.0.0.1", servidor.puerto, servidor.huella, "inventado"), limite=5)
+    with pytest.raises(ErrorEquipo, match="ya no está emparejada"):
+        usuarios.iniciar_sesion(ajena, "oscar", "secreta1")
+    remota = _remota(vinculo)
+    usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    [equipo] = equipos.listar_equipos(con)
+    assert equipo.nombre == "Caja 2" and equipo.activo and equipo.ultimo_uso
+    equipos.desvincular(con, admin, equipo.id)
+    with pytest.raises(ErrorEquipo):
+        jugadores.buscar_jugadores(remota)
+    assert "computadora desvinculada" in [f[0] for f in con.execute("SELECT accion FROM bitacora")]
+
+
+def test_otra_computadora_haciendose_pasar_por_la_principal(con, vinculo, admin, tmp_path):
+    """Si en esa dirección contesta otra PC (otro certificado), no se le manda nada: ni usuario ni contraseña."""
+    impostora = Servidor(tmp_path / "club.db", host="127.0.0.1", puerto=0, carpeta_red=tmp_path / "otra").iniciar()
+    try:
+        assert impostora.huella != vinculo.huella
+        remota = ConexionRemota.conectar(Vinculo("127.0.0.1", impostora.puerto, vinculo.huella, vinculo.secreto))
+        with pytest.raises(ErrorEquipo, match="no es la principal"):
+            usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+        # Tampoco se puede emparejar «en medio»: la prueba del código va ligada al certificado que se ve.
+        codigo = impostora.nuevo_codigo(admin)
+        from nido_aguila.red import seguridad
+        respuesta = impostora.emparejar("x", "n" * 32, seguridad.prueba(codigo, "segunda", vinculo.huella, "n" * 32))
+        assert respuesta["error"]["mensaje"].startswith("El código no coincide")
+    finally:
+        impostora.detener()
+
+
+def test_el_certificado_se_conserva_al_reiniciar(servidor, tmp_path):
+    otra = Servidor(tmp_path / "club.db", host="127.0.0.1", puerto=0)
+    try:
+        assert otra.huella == servidor.huella             # la segunda PC la sigue reconociendo
+    finally:
+        otra._http.server_close()
+        otra._trabajo.shutdown()
+
+
+def test_cinco_contrasenas_equivocadas_bloquean_al_usuario(vinculo, admin):
+    remota = _remota(vinculo)
+    for _ in range(5):
+        with pytest.raises(ErrorUsuario, match="Usuario o contraseña"):
+            usuarios.iniciar_sesion(remota, "Oscar ", "adivina")
+    with pytest.raises(ErrorUsuario, match="Demasiados intentos"):
+        usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    with pytest.raises(ErrorUsuario, match="Demasiados intentos"):
+        usuarios.recuperar_clave(remota, "oscar", "AAAA-BBBB", "nueva123")
+
+
+def test_la_sesion_vence_se_cierra_y_respeta_al_usuario_desactivado(con, servidor, vinculo, admin, cajero,
+                                                                    monkeypatch):
+    import nido_aguila.red.servidor as srv
+    remota = _remota(vinculo)
+    usuarios.iniciar_sesion(remota, "caja", "cajera1")
+    jugadores.buscar_jugadores(remota)
+    usuarios.cambiar_activo(con, admin, cajero.id, False)      # lo desactivan en la principal
+    with pytest.raises(ErrorSesion):
+        jugadores.buscar_jugadores(remota)
+    assert remota.token is None
+
+    usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    remota.salir()                                              # cerrar sesión la termina también en la principal
+    with pytest.raises(ErrorSesion):
+        jugadores.buscar_jugadores(remota)
+
+    usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    ahora = datetime.now()
+    monkeypatch.setattr(srv, "momento", lambda: ahora + srv.timedelta(hours=srv.HORAS_SESION, minutes=1))
+    monkeypatch.setattr(cliente.tiempo, "ajustar_reloj", lambda _d: None)
+    with pytest.raises(ErrorSesion):
+        jugadores.buscar_jugadores(remota)                      # 8 horas sin usarla
+
+
+def test_la_fecha_es_la_de_la_principal(vinculo, admin, monkeypatch):
+    import nido_aguila.red.servidor as srv
+    from nido_aguila.servicios import tiempo
+    adelantada = datetime.now() + srv.timedelta(days=3)
+    monkeypatch.setattr(srv, "momento", lambda: adelantada)
+    try:
+        usuarios.iniciar_sesion(_remota(vinculo), "oscar", "secreta1")
+        assert tiempo.hoy() == adelantada.date()                # vencimientos y «hoy» de las pantallas
+    finally:
+        tiempo.ajustar_reloj(None)
+    assert tiempo.hoy() == date.today()
+
+
+# --- archivos por la conexión -----------------------------------------------------------------------------------
+
+def test_documento_escaneado_desde_la_segunda_pc(con, servidor, vinculo, admin, familia, tmp_path):
+    from nido_aguila.servicios import documentos
+    con.execute("UPDATE tutores SET consentimiento_fecha='2026-12-01' WHERE id=?", (familia["tutor"],))
+    tipo = documentos.listar_tipos(con)[0].id or 0
+    escaneo = tmp_path / "acta.pdf"
+    escaneo.write_bytes(b"%PDF-1.4 acta de nacimiento")
+    remota = _remota(vinculo)
+    sesion = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    documentos.registrar_documento(remota, sesion, familia["jugador"], tipo, date(2026, 12, 2), escaneo)
+    [guardado] = documentos.archivos(con)                      # quedó en la principal
+    assert guardado.read_bytes() == escaneo.read_bytes() and guardado.parent == tmp_path / "documentos" / "jugadores"
+    abierto = documentos.ruta_archivo(remota, sesion, familia["jugador"], tipo)
+    assert abierto.read_bytes() == escaneo.read_bytes() and abierto.parent == documentos.carpeta_temporal()
+    assert "consulta de documento" in [f[0] for f in con.execute("SELECT accion FROM bitacora")]
+    documentos.vaciar_temporal()
+    assert not abierto.exists()                                 # datos de menores: no se quedan en la segunda PC
+    for extension, contenido in ((".exe", b"MZ"), (".pdf", b"x" * (documentos.MAX_BYTES + 1))):
+        with pytest.raises(ErrorUsuario):                       # la principal revisa lo que llega
+            documentos.guardar_documento(remota, sesion, familia["jugador"], tipo, None, (extension, contenido))
+
+
+def test_logo_nuevo_desde_la_segunda_pc(con, vinculo, admin, tmp_path):
+    from nido_aguila.servicios import ajustes
+    remota = _remota(vinculo)
+    sesion = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    imagen = tmp_path / "escudo.png"
+    imagen.write_bytes(b"\x89PNG escudo nuevo")
+    mostrado = ajustes.guardar_logo(remota, sesion, imagen)
+    assert mostrado.read_bytes() == imagen.read_bytes()
+    principal = ajustes.ruta_logo(con)
+    assert principal is not None and principal.parent == tmp_path and principal.read_bytes() == imagen.read_bytes()
+
+
+def test_carga_masiva_desde_la_segunda_pc(con, vinculo, admin, tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    from nido_aguila.servicios import carga, respaldo
+    monkeypatch.setattr(respaldo, "unidades_extraibles", lambda: [])
+    remota = _remota(vinculo)
+    sesion = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    ruta = carga.crear_plantilla(remota, tmp_path / "plantilla.xlsx")   # con las categorías de la principal
+    libro = load_workbook(ruta)
+    hoja = libro["Jugadores"]
+    claves = [c.clave for c in carga.COLUMNAS]
+    for clave, valor in {"nombre": "Pedro Ruiz", "nacimiento": datetime(2015, 3, 4), "tutor": "Rosa Ruiz",
+                         "telefono": "8441112233"}.items():
+        hoja.cell(3, claves.index(clave) + 1).value = valor  # type: ignore[assignment]
+    libro.save(ruta)
+    revision = carga.revisar(remota, sesion, ruta)
+    assert len(revision.con_estado(carga.NUEVO)) == 1 and con.execute("SELECT COUNT(*) FROM jugadores").fetchone()[0] == 0
+    hecha = carga.cargar(remota, sesion, revision)
+    assert len(hecha.con_estado(carga.NUEVO)) == 1
+    assert [f[0] for f in con.execute("SELECT nombre FROM jugadores")] == ["Pedro Ruiz"]
+    assert any(r.tipo == "manual" for r in respaldo.listar(con))   # el respaldo de antes, en la principal

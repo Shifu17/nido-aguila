@@ -615,3 +615,45 @@ def test_cobrar_en_la_segunda_pc_lo_que_ya_cobro_la_principal(con, vinculo, admi
     assert "cambió mientras lo revisabas" in vistos[-1] and "recibo" not in vistos
     assert familia["mensualidad"] not in [c.id for c in p.adeudos]
     assert con.execute("SELECT COUNT(*) FROM pagos").fetchone()[0] == 1
+
+
+# --- parte 5: permiso del Firewall de Windows ---------------------------------------------------------------------
+
+def test_regla_del_firewall_solo_para_el_programa_y_la_red_local(monkeypatch):
+    from nido_aguila.red import firewall
+    args = firewall.argumentos_regla(Path(r"C:\Users\x\AppData\Local\Programs\NidoAguila\NidoAguila.exe"))
+    assert "dir=in" in args and "action=allow" in args and "protocol=TCP" in args
+    assert "remoteip=localsubnet" in args and f"localport={firewall.PUERTO}" in args
+    assert any(a.startswith("program=") and a.endswith("NidoAguila.exe") for a in args)
+    assert firewall.hay_regla() and firewall.pedir_permiso()      # en desarrollo (python.exe) no se toca
+
+    monkeypatch.setattr(firewall, "aplica", lambda: True)
+    llamadas: list[list[str]] = []
+    existe = {"si": False}
+
+    def correr(orden, **_k):
+        llamadas.append(orden)
+        if orden[0] == "powershell":
+            existe["si"] = "-Verb RunAs" in orden[-1]               # dijeron «Sí» en la ventana de Windows
+        return subprocess.CompletedProcess(orden, 0 if orden[0] == "powershell" or existe["si"] else 1)
+    monkeypatch.setattr(firewall.subprocess, "run", correr)
+    assert not firewall.hay_regla()
+    assert firewall.pedir_permiso() and firewall.hay_regla()
+    assert "remoteip=localsubnet" in llamadas[1][-1]
+
+
+def test_si_windows_no_da_el_permiso_la_pestana_lo_dice(con, admin, qapp, sin_atender, monkeypatch):
+    import nido_aguila.ui.red as ui_red
+    from nido_aguila.red import firewall
+    fallas: list[str] = []
+    monkeypatch.setattr(ui_red, "error", lambda _p, t: fallas.append(t))
+    hay = {"regla": False}
+    monkeypatch.setattr(firewall, "hay_regla", lambda: hay["regla"])
+    monkeypatch.setattr(firewall, "pedir_permiso", lambda: hay["regla"])
+    p = ui_red.PestanaComputadoras(con, admin)
+    p.permitir.setChecked(True)
+    assert "no dio el permiso" in fallas[-1] and sin_atender.activo() is not None
+    assert not p.marco_permiso.isHidden()
+    hay["regla"] = True                                          # ahora sí dijeron «Sí»
+    p._dar_permiso()
+    assert p.marco_permiso.isHidden() and len(fallas) == 1

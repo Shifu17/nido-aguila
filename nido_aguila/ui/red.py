@@ -11,7 +11,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QInputDialog, QLineEdit, QVBoxLayout,
                                QWidget)
 
-from nido_aguila.red import atender, cliente, seguridad
+from nido_aguila.red import atender, cliente, firewall, seguridad
 from nido_aguila.red.cliente import ConexionRemota, Vinculo
 from nido_aguila.red.remota import es_remota
 from nido_aguila.servicios import ajustes, equipos
@@ -175,6 +175,20 @@ class PestanaComputadoras(QWidget):
         self.estado = etiqueta("", "ayuda")
         self.estado.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         caja.addWidget(self.estado)
+        # Sin el permiso del Firewall de Windows la otra computadora no llega hasta aquí.
+        self.firewall = etiqueta("Falta el permiso de Windows: la otra computadora no podrá conectarse.",
+                                 "advertencia")
+        self.dar_permiso = boton("Dar permiso en Windows…")
+        self.dar_permiso.setToolTip("Windows pide la contraseña de un administrador de esta computadora (una sola vez)")
+        self.dar_permiso.clicked.connect(self._dar_permiso)
+        fila_permiso = QHBoxLayout()
+        fila_permiso.addWidget(self.firewall, 1)
+        fila_permiso.addWidget(self.dar_permiso)
+        self.marco_permiso = QWidget()
+        self.marco_permiso.setLayout(fila_permiso)
+        fila_permiso.setContentsMargins(0, 0, 0, 0)
+        self.marco_permiso.hide()
+        caja.addWidget(self.marco_permiso)
 
         marco = QFrame()
         marco.setObjectName("tarjeta")
@@ -258,6 +272,7 @@ class PestanaComputadoras(QWidget):
                                 f"dirección {ips}.\nHuella de esta computadora: "
                                 f"{seguridad.huella_texto(servidor.huella)}")
         self.generar.setEnabled(servidor is not None)
+        self.marco_permiso.setVisible(servidor is not None and not firewall.hay_regla())
         lista = equipos.listar_equipos(self.con)
         self.tabla.setRowCount(len(lista))
         for i, e in enumerate(lista):
@@ -273,8 +288,17 @@ class PestanaComputadoras(QWidget):
                                         cuando=lambda d: isinstance(d, equipos.Equipo) and d.activo)
         self._mostrar_codigo()
 
+    def _dar_permiso(self) -> None:
+        if not firewall.pedir_permiso():
+            error(self, "Windows no dio el permiso. Vuelve a intentarlo y, en la ventana «¿Permitir cambios?», "
+                        "presiona «Sí» (a veces pide la contraseña de un administrador de esta computadora).")
+        self.cargar()
+
     def _permitir(self, activo: bool) -> None:
         try:
+            if activo and not firewall.hay_regla() and not firewall.pedir_permiso():
+                error(self, "Windows no dio el permiso para que la otra computadora se conecte. Puedes intentarlo "
+                            "otra vez con «Dar permiso en Windows…».")
             if activo:
                 atender.iniciar(_archivo_de(self.con))
             else:

@@ -14,7 +14,8 @@ No pide permisos de administrador. Los datos del club se guardan aparte (`%LOCAL
 
 ## 2. La primera vez
 
-- El programa pide crear la cuenta del **administrador**. Al crearla muestra un **código de recuperación**: anótalo en papel y guárdalo. Sirve para poner una contraseña nueva si se olvida.
+- El programa pregunta **cómo se va a usar esta computadora**. Si el club tiene una sola, elige **«Esta es la computadora principal»**. Para una segunda computadora, ve a la sección 8.
+- Luego pide crear la cuenta del **administrador**. Al crearla muestra un **código de recuperación**: anótalo en papel y guárdalo. Sirve para poner una contraseña nueva si se olvida.
 - Si el club ya tenía datos en otra computadora, en esa misma pantalla pulsa **«¿Ya tenías datos? Restaurar un respaldo»** y elige el respaldo (en la USB: carpeta `NidoAguila respaldos`).
 - En **Ajustes** el administrador captura los datos del club, el logo, las categorías, la mensualidad (una sola para todos, en **Ajustes → Conceptos**), el enlace del grupo de WhatsApp, el descuento por hermanos, los conceptos de cobro (inscripción, uniformes con su precio…) y los usuarios de quienes cobran.
 - Para registrar a todos los jugadores de una vez: **Carga masiva**. Descarga la plantilla de Excel, llena un renglón por jugador con los datos de su tutor (también RFC, domicilio y ficha médica, opcionales), súbela y revisa antes de guardar. La ficha médica solo se carga si el tutor ya firmó el aviso de privacidad. Borra el archivo al terminar: lleva datos de salud de menores.
@@ -58,11 +59,33 @@ Un recibo equivocado no se borra: un administrador lo **cancela con motivo** en 
 - **Guarda la USB en un lugar seguro**: lleva datos personales y médicos de los jugadores.
 - Para regresar a un respaldo: **Respaldos → Restaurar…** (antes guarda cómo estaban los datos, por si hay que deshacerlo).
 
-## 8. Actualizaciones
+## 8. Dos computadoras al mismo tiempo
+
+Dos computadoras pueden cobrar y capturar a la vez con los mismos datos. Una es la **principal**: ahí se guardan los datos, los respaldos y la USB. La otra trabaja con los datos de la principal.
+
+- Tienen que estar **en la misma red** (el mismo módem, por cable o wifi).
+- La principal tiene que estar **prendida y con Nido Águila abierto** mientras la otra trabaja.
+
+**Para conectarlas (una sola vez):**
+
+1. En la **principal**, un administrador entra a **Ajustes → Computadoras** y marca **«Dejar que otra computadora del club trabaje con estos datos»**. Windows pregunta «¿Permitir cambios?»: pulsa **Sí** (puede pedir la contraseña de un administrador de la computadora).
+2. Ahí mismo pulsa **Generar código**. Aparece un código como `K7QM-3XPA-WZ9D`, junto con el nombre y la dirección de la principal. El código sirve una sola vez y por 10 minutos.
+3. En la **otra computadora**, instala el programa. Al abrirlo, elige **«Conectar a la computadora principal»** y escribe el nombre o la dirección de la principal, el código y un nombre para esta computadora (por ejemplo «Caja 2»).
+4. Cada quien entra con su propio usuario y contraseña.
+
+**Día a día:**
+
+- Lo que se cobra en cualquiera de las dos sale con folios seguidos, en un solo corte de caja.
+- Si las dos cajas atienden a la misma familia, la segunda en cobrar ve **«Lo que debe esta familia cambió…»**: no se cobra dos veces. Revisa lo que debe ahora y vuelve a cobrar.
+- Si en la otra computadora aparece **«Sin conexión con la principal»** (en rojo, en la barra lateral), revisa que la principal esté prendida y con el programa abierto. Mientras tanto no se guarda nada.
+- Los respaldos y la USB solo se manejan en la principal.
+- Si una computadora ya no se va a usar, en la principal: **Ajustes → Computadoras**, elígela y pulsa **Desvincular…**.
+
+## 9. Actualizaciones
 
 El programa se actualiza solo, sin preguntar: **al abrirlo** busca si hay una versión nueva, la descarga, hace un respaldo, la instala y se vuelve a abrir solo, antes del inicio de sesión. Si hay prisa, **Entrar sin esperar** deja entrar de una vez y la instala al cerrar el programa. Sin internet, abre normal. También, en **Respaldos → Buscar actualizaciones** se instala en ese momento.
 
-## 9. Si algo pasa
+## 10. Si algo pasa
 
 | Problema | Qué hacer |
 | --- | --- |
@@ -70,5 +93,6 @@ El programa se actualiza solo, sin preguntar: **al abrirlo** busca si hay una ve
 | Olvidé mi contraseña (cajero) | Un administrador pone una nueva en **Ajustes → Usuarios** |
 | Se descompuso la computadora | Instala el programa en otra, y en la primera pantalla **Restaurar un respaldo** desde la USB |
 | Al abrir dice «El archivo de datos no es de este programa» | Es la base de la demo anterior. Desinstala la demo, y en `%LOCALAPPDATA%\NidoAguila` cámbiale el nombre a `club.db` (y a `club.db-wal` / `club.db-shm` si están) por `club-demo-vieja.db`. Al abrir, el programa empieza con datos nuevos |
+| La otra computadora dice «No hay conexión con la computadora principal» al abrir | Revisa que la principal esté prendida y con Nido Águila abierto. Si reiniciaron el módem, la principal pudo cambiar de dirección: pulsa **Cambiar la dirección…** y escribe la que aparece en la principal, en **Ajustes → Computadoras** |
 | Se cobró algo mal | Un administrador cancela el recibo con motivo y se vuelve a cobrar bien |
 | Un padre pide su aviso de privacidad | **Jugadores → Tutores y familias → Imprimir aviso de privacidad** (PDF para firmar) |

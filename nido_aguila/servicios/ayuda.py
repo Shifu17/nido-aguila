@@ -282,6 +282,11 @@ falta generar la mensualidad del mes.</p>
 <h3>Olvidé mi contraseña</h3>
 <p>Cajeros: un administrador pone una nueva en «Ajustes», pestaña «Usuarios». Administradores: en la entrada,
 «¿Olvidaste tu contraseña?» con el código de recuperación.</p>
+<h3>La otra computadora dice «Sin conexión con la principal»</h3>
+<p>Revisa que la computadora principal esté prendida y con Nido Águila abierto, y que las dos estén conectadas al mismo
+módem. Mientras no haya conexión no se guarda nada. Si reiniciaron el módem, la principal pudo cambiar de dirección:
+en la otra computadora usa «Cambiar la dirección…» y escribe la que aparece en la principal, en «Ajustes», pestaña
+«Computadoras».</p>
 <h3>No encuentro algo</h3>
 <p>Usa la caja «Buscar» del menú (Ctrl+B): nombre, número, teléfono, CURP o folio.</p>
 """),

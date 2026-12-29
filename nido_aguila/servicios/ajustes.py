@@ -10,7 +10,8 @@ import sqlite3
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nido_aguila.datos.conexion import transaccion
+from nido_aguila.datos.conexion import carpeta_datos, transaccion
+from nido_aguila.red.remota import Remota, remota
 from nido_aguila.recursos import CARPETA as RECURSOS
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.dinero import formato, porcentaje_texto
@@ -30,7 +31,11 @@ _GRUPO = re.compile(r"(?:https?://)?chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9_
 
 
 def carpeta_de(con: sqlite3.Connection) -> Path:
-    """Carpeta donde vive el archivo de la base abierta (ahí se guarda el logo)."""
+    """Carpeta donde vive el archivo de la base abierta (ahí se guarda el logo).
+
+    En la segunda PC es su propia carpeta de datos: ahí se guardan sus PDF, recibos y reportes."""
+    if isinstance(con, Remota):
+        return carpeta_datos()
     for fila in con.execute("PRAGMA database_list"):
         if fila["name"] == "main" and fila["file"]:
             return Path(fila["file"]).parent
@@ -55,6 +60,7 @@ def _valores(con: sqlite3.Connection) -> dict[str, str]:
     return {f["clave"]: f["valor"] for f in con.execute("SELECT clave, valor FROM ajustes")}
 
 
+@remota
 def leer_general(con: sqlite3.Connection) -> General:
     v = _valores(con)
     return General(v.get("club_nombre", "Club"), int(v.get("dia_vencimiento", "10")),
@@ -79,6 +85,7 @@ def _validar_grupo(enlace: str) -> str:
     return f"https://chat.whatsapp.com/{m.group(1)}"
 
 
+@remota
 def guardar_general(con: sqlite3.Connection, por: Sesion, club_nombre: str,
                     dia_vencimiento: int, dias_aviso: int,
                     domicilio: str | None = None, telefono: str | None = None,
@@ -126,11 +133,35 @@ def _clave_logo(segundo: bool) -> str:
 
 def ruta_logo(con: sqlite3.Connection, segundo: bool = False) -> Path | None:
     """El logo que subió el club (None si no ha subido uno o si ya no está el archivo)."""
+    if isinstance(con, Remota):
+        return _logo_de_la_principal(con, segundo)
     nombre = _valores(con).get(_clave_logo(segundo))
     if not nombre:
         return None
     ruta = carpeta_de(con) / nombre
     return ruta if ruta.is_file() else None
+
+
+@remota
+def logo_archivo(con: sqlite3.Connection, segundo: bool = False) -> tuple[str, bytes] | None:
+    """El logo que subió el club, con su nombre y contenido: la segunda PC lo pide para mostrarlo."""
+    ruta = ruta_logo(con, segundo)
+    return (ruta.name, ruta.read_bytes()) if ruta else None
+
+
+def _logo_de_la_principal(con: Remota, segundo: bool) -> Path | None:
+    """En la segunda PC: copia local del logo de la principal, pedida una vez por sesión del programa."""
+    clave = _clave_logo(segundo)
+    if clave not in con.archivos:
+        archivo = logo_archivo(con, segundo)
+        ruta = None
+        if archivo is not None:
+            nombre, contenido = archivo
+            ruta = carpeta_datos() / "de-la-principal" / Path(nombre).name
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            ruta.write_bytes(contenido)
+        con.archivos[clave] = ruta
+    return con.archivos[clave]
 
 
 def logo_de_fabrica(segundo: bool = False) -> Path:
@@ -185,6 +216,7 @@ class Categoria:
         return self.anio_desde is not None
 
 
+@remota
 def listar_categorias(con: sqlite3.Connection, solo_activas: bool = False) -> list[Categoria]:
     sql = "SELECT * FROM categorias" + (" WHERE activa=1" if solo_activas else "") + " ORDER BY orden, nombre"
     return [Categoria(f["id"], f["nombre"], f["anio_desde"], f["anio_hasta"], f["orden"],
@@ -215,6 +247,7 @@ def _validar_categoria(con: sqlite3.Connection, c: Categoria) -> Categoria:
     return replace(c, nombre=nombre)
 
 
+@remota
 def guardar_categoria(con: sqlite3.Connection, por: Sesion, c: Categoria) -> int:
     """Crea (id=None) o modifica una categoría. Las categorías no se borran: se desactivan."""
     requiere_admin(por)
@@ -240,6 +273,7 @@ def guardar_categoria(con: sqlite3.Connection, por: Sesion, c: Categoria) -> int
         return c.id
 
 
+@remota
 def categoria_para_anio(con: sqlite3.Connection, anio: int) -> Categoria | None:
     """Categoría activa que corresponde a un año de nacimiento (Femenil se elige a mano)."""
     for c in listar_categorias(con, solo_activas=True):
@@ -250,11 +284,13 @@ def categoria_para_anio(con: sqlite3.Connection, anio: int) -> Categoria | None:
 
 # --- Descuento por hermanos ----------------------------------------------------------
 
+@remota
 def leer_descuentos_hermanos(con: sqlite3.Connection) -> list[tuple[int, int]]:
     """[(número de hermanos, porcentaje en centésimas)], ordenado. La última fila vale para 'N o más'."""
     return [(f[0], f[1]) for f in con.execute("SELECT hermanos, porcentaje FROM descuentos_hermanos ORDER BY hermanos")]
 
 
+@remota
 def guardar_descuentos_hermanos(con: sqlite3.Connection, por: Sesion, filas: list[tuple[int, int]]) -> None:
     requiere_admin(por)
     vistos: set[int] = set()
@@ -297,6 +333,7 @@ class Concepto:
     activo: bool = True
 
 
+@remota
 def concepto_recargo_id(con: sqlite3.Connection) -> int:
     """El concepto de los recargos por pago tardío (lo crea la migración 7; no aparece en las listas)."""
     valor = _valores(con).get("concepto_recargo")
@@ -305,6 +342,7 @@ def concepto_recargo_id(con: sqlite3.Connection) -> int:
     return int(valor)
 
 
+@remota
 def listar_conceptos(con: sqlite3.Connection, solo_activos: bool = False) -> list[Concepto]:
     """Los conceptos que el club maneja en Ajustes (sin el de recargos, que sale de su propia sección)."""
     recargo = _valores(con).get("concepto_recargo", "0")
@@ -315,6 +353,7 @@ def listar_conceptos(con: sqlite3.Connection, solo_activos: bool = False) -> lis
             for f in con.execute(sql)]
 
 
+@remota
 def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
     """Crea (id=None) o modifica un concepto. Los nuevos solo pueden ser 'uniforme' u 'otro'."""
     requiere_admin(por)
@@ -371,6 +410,7 @@ class Recargos:
     desde: str
 
 
+@remota
 def leer_recargos(con: sqlite3.Connection) -> Recargos:
     v = _valores(con)
     return Recargos(v.get("recargo_activo", "0") == "1", int(v.get("recargo_dia1", "6")),
@@ -378,6 +418,7 @@ def leer_recargos(con: sqlite3.Connection) -> Recargos:
                     int(v.get("recargo_monto2", "0")), v.get("recargo_desde", "2027-01"))
 
 
+@remota
 def guardar_recargos(con: sqlite3.Connection, por: Sesion, r: Recargos) -> None:
     requiere_admin(por)
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", r.desde or ""):
@@ -432,6 +473,7 @@ class Grupo:
         return f"{self.categoria} · {self.nombre}" if self.categoria else self.nombre
 
 
+@remota
 def listar_grupos(con: sqlite3.Connection, categoria_id: int | None = None,
                   solo_activos: bool = False) -> list[Grupo]:
     sql = ("SELECT g.*, c.nombre AS categoria FROM grupos g JOIN categorias c ON c.id=g.categoria_id WHERE 1=1"
@@ -442,6 +484,7 @@ def listar_grupos(con: sqlite3.Connection, categoria_id: int | None = None,
                   bool(f["activo"]), f["categoria"]) for f in filas]
 
 
+@remota
 def guardar_grupo(con: sqlite3.Connection, por: Sesion, g: Grupo) -> int:
     """Crea (id=None) o modifica un grupo. No se borran: se desactivan."""
     requiere_admin(por)

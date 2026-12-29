@@ -8,6 +8,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios.cobros import buscar_recibos
 from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.jugadores import buscar_jugadores, listar_tutores, telefono_texto
@@ -32,6 +33,7 @@ def _parece_folio(texto: str) -> bool:
     return re.fullmatch(r"\d{1,5}(\s*/\s*(\d{2}|\d{4}))?", texto) is not None
 
 
+@remota
 def buscar(con: sqlite3.Connection, texto: str) -> list[Resultado]:
     texto = texto.strip()
     if not texto or (len(texto) < 2 and not texto.isdigit()):

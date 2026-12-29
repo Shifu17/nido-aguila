@@ -9,7 +9,9 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from nido_aguila import __version__
-from nido_aguila.datos.conexion import ErrorBase, abrir, transaccion
+from nido_aguila.datos.conexion import ErrorBase, abrir, ruta_base, transaccion
+from nido_aguila.red.cliente import ConexionRemota
+from nido_aguila.red.servidor import PUERTO, Servidor
 from nido_aguila.recursos import ruta
 from nido_aguila.ui.estilos import QSS
 from nido_aguila.servicios import actualizador, respaldo
@@ -37,6 +39,9 @@ def main() -> int:
     app.setApplicationName("Nido Águila")
     app.setWindowIcon(QIcon(ruta("icono.png")))
     app.setStyleSheet(QSS)
+    principal = os.environ.get("NIDO_PRINCIPAL", "").strip()
+    if principal:
+        return _segunda_pc(app, principal)
     try:
         con = abrir()
     except ErrorBase as e:
@@ -47,6 +52,7 @@ def main() -> int:
         con.close()                 # se instala la versión nueva y el programa se reabre solo
         return 0
     _respaldo(con)
+    servidor = _atender_segunda_pc()
     try:
         # Al cerrar sesión se vuelve al login; al cerrar la ventana se sale del programa.
         while True:
@@ -59,9 +65,46 @@ def main() -> int:
             if not ventana.cerrar_sesion_pedido:
                 return 0
     finally:
+        if servidor is not None:
+            servidor.detener()
         _respaldo(con, al_cerrar=True)
         if actualizar:
             instalar_pendiente(con, abrir_despues=False)
+        con.close()
+
+
+def _atender_segunda_pc() -> Servidor | None:
+    """Etapa 11, prueba de concepto: con NIDO_SERVIDOR=1 esta PC (la principal) atiende a la segunda.
+
+    NIDO_SERVIDOR=127.0.0.1 atiende solo a esta misma PC (pruebas, sin abrir la red)."""
+    valor = os.environ.get("NIDO_SERVIDOR", "").strip()
+    if not valor:
+        return None
+    try:
+        return Servidor(ruta_base(), host="127.0.0.1" if valor == "127.0.0.1" else "0.0.0.0").iniciar()
+    except OSError as e:
+        QMessageBox.warning(None, "Nido Águila", f"No se pudo atender a la segunda computadora: {e}")
+        return None
+
+
+def _segunda_pc(app: QApplication, principal: str) -> int:
+    """Etapa 11, prueba de concepto: con NIDO_PRINCIPAL=<ip>[:puerto] los datos son los de la principal.
+
+    Aquí no hay base, respaldos ni actualización: todo eso pasa en la principal."""
+    host, _, puerto = principal.partition(":")
+    con = ConexionRemota.conectar(host, int(puerto) if puerto.isdigit() else PUERTO)
+    try:
+        while True:
+            sesion = pedir_sesion(con)
+            if sesion is None:
+                return 0
+            ventana = VentanaPrincipal(con, sesion)
+            ventana.setWindowTitle(f"{ventana.windowTitle()} — conectada a la PC principal ({host})")
+            ventana.showMaximized()
+            app.exec()
+            if not ventana.cerrar_sesion_pedido:
+                return 0
+    finally:
         con.close()
 
 

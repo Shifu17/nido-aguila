@@ -10,6 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios.ajustes import leer_general
 from nido_aguila.servicios.jugadores import buscar_jugadores
@@ -81,6 +82,7 @@ def _vence(c: cg.Cargo) -> date | None:
     return de_iso(c.vence) if c.vence else None
 
 
+@remota
 def tarjetas(con: sqlite3.Connection, al: date | None = None) -> Tarjetas:
     al = al or hoy()
     inicio, siguiente = _mes(al)
@@ -96,6 +98,7 @@ def tarjetas(con: sqlite3.Connection, al: date | None = None) -> Tarjetas:
                     sum(c.saldo for c in vencidos), len({c.tutor_id for c in vencidos}), activos, faltan)
 
 
+@remota
 def avance_por_categoria(con: sqlite3.Connection, periodo: str) -> list[AvanceCategoria]:
     """Mensualidades del mes por categoría actual del jugador, en el orden de las categorías."""
     categoria = {f.jugador.id: f.categoria for f in buscar_jugadores(con, estatus=None)}
@@ -125,23 +128,27 @@ def _por_familia(con: sqlite3.Connection, lista: list[cg.Cargo]) -> list[AdeudoF
     return resultado
 
 
+@remota
 def cargos_vencidos(con: sqlite3.Connection, al: date) -> list[cg.Cargo]:
     """Cargos con saldo cuya fecha de vencimiento ya pasó."""
     return [c for c in cg.cargos_vigentes(con) if c.saldo and (v := _vence(c)) and v < al]
 
 
+@remota
 def cargos_por_vencer(con: sqlite3.Connection, al: date, dias: int) -> list[cg.Cargo]:
     """Cargos con saldo que vencen de `al` a `dias` días después (los dos incluidos)."""
     limite = al + timedelta(days=dias)
     return [c for c in cg.cargos_vigentes(con) if c.saldo and (v := _vence(c)) and al <= v <= limite]
 
 
+@remota
 def adeudos_vencidos(con: sqlite3.Connection, al: date | None = None) -> list[AdeudoFamilia]:
     """Familias con algo vencido, de la que más debe a la que menos."""
     vencidos = cargos_vencidos(con, al or hoy())
     return sorted(_por_familia(con, vencidos), key=lambda a: (-a.saldo, a.tutor))
 
 
+@remota
 def proximos_vencimientos(con: sqlite3.Connection, al: date | None = None,
                           dias: int | None = None) -> list[AdeudoFamilia]:
     """Familias con cargos que vencen de hoy a `dias` días (por omisión, los días de aviso de Ajustes)."""
@@ -151,6 +158,7 @@ def proximos_vencimientos(con: sqlite3.Connection, al: date | None = None,
     return sorted(_por_familia(con, proximos), key=lambda a: (a.desde, a.tutor))
 
 
+@remota
 def familias_con_adeudo(con: sqlite3.Connection, al: date | None = None) -> list[AdeudoFamilia]:
     """Todas las familias que deben algo, vencido o no (para elegir a quién cobrarle): primero lo vencido."""
     al = al or hoy()
@@ -172,6 +180,7 @@ class BajaConAdeudo:
     fecha_baja: str | None
 
 
+@remota
 def bajas_con_adeudo(con: sqlite3.Connection) -> list[BajaConAdeudo]:
     """Jugadores dados de baja que todavía deben algo, del que más debe al que menos."""
     saldos: dict[int, int] = defaultdict(int)

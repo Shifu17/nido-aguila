@@ -86,7 +86,7 @@ El trabajo va por etapas: cada una se entrega completa (con pruebas y capturas r
 | 8. Reportes | 10 | Ingresos, morosos, becados, altas y bajas y corte de caja por usuario, en Excel y PDF | ✅ |
 | 9. Entrega | 12 | Respaldo diario a carpeta y USB, instalador (Inno Setup), actualizaciones desde GitHub, instalación en la PC del club y capacitación. **Cobro del 30% final** | 🔨 (falta instalar en el club y capacitar) |
 | 10. Mejoras del club | — | CURP, grupos, recargos por pago tardío, documentos, bajas con adeudo, Cobrar y Avisos más claros, ayuda en pantalla | ✅ (versión 1.1.0) |
-| 11. Dos computadoras | — | Una PC principal guarda los datos y la segunda trabaja con ellos por la red del club; las dos cobran y capturan a la vez. Ver «Etapa 11» | ⏸ Planeada, sin empezar |
+| 11. Dos computadoras | — | Una PC principal guarda los datos y la segunda trabaja con ellos por la red del club; las dos cobran y capturan a la vez. Ver «Etapa 11» | 🔨 Parte 1 (prueba de concepto) hecha |
 
 Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padrón, cobranza con recibos, inicio y avisos.
 
@@ -116,9 +116,9 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 
 - **Rediseño de la interfaz (29 dic 2026, versión 1.4.0):** sin cambios en la base ni en la lógica de cobros y recibos. Menú en tres grupos (Día a día, Administración y Sistema, este último solo para administradores) con iconos Lucide; «Respaldos» pasa a su propia sección en Sistema. Una sola ayuda (F1) en la barra lateral, que abre el tema de la pantalla abierta. Inicio: acciones rápidas, pendientes ordenados por urgencia, indicadores que abren su detalle, un solo panel de adeudos (Vencidos | Próximos a vencer), avance por categoría y certificados (también los que no tienen certificado). En todas las tablas: se ordenan al clic en el encabezado, montos a la derecha, estado como etiqueta con color y texto, mensaje útil cuando están vacías, botones que se activan solo al elegir un renglón y columnas que no se cortan a 1366×768. «Pendiente» se llama «Por vencer» en pantallas, reportes y Excel. Plurales correctos en todos los textos. Reglas de diseño en `.claude/skills/ui-nido-aguila/SKILL.md`. Probado con 0, 1 y 200 jugadores ficticios (`datos_prueba.py --cantidad`). 590 pruebas pasan y Pyright sin errores.
 
-## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026, sin empezar)
+## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026; parte 1 hecha el 29 dic 2026)
 
-**No empezar hasta que Saul lo pida.** Antes hay que resolver las «Decisiones pendientes» de abajo.
+Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»: la principal basta con el programa abierto (sin servicio de Windows); si las dos PC están en la misma red y si la segunda ya tiene datos, todavía no se sabe (la prueba de concepto supone la misma red local).
 
 **Objetivo:** dos PC en la misma red cobran y capturan a la vez, con una sola base, folios sin repetir y las mismas reglas de dinero.
 
@@ -145,6 +145,11 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 3. **Pantallas:** al instalar, «Esta es la PC principal» o «Conectar a la PC principal»; en Ajustes, código, PC conectada y desvincular; aviso de conexión perdida.
 4. **Datos que cambian en la otra PC:** recargar al entrar a cada pantalla y avisar si un adeudo ya lo cobró la otra caja.
 5. **Instalación y entrega:** permiso del Firewall de Windows (pide administrador; el instalador actual no lo usa), actualización de las dos PC, guía, ayuda y capacitación.
+
+### Avance
+
+- **Parte 1 — Prueba de concepto (29 dic 2026):** paquete `nido_aguila/red/`. `@remota` marca las 123 funciones de servicios que la segunda PC puede pedir (lista cerrada; fuera: respaldos, USB, carga masiva, bitácora y lo que copia archivos). El servidor (`red/servidor.py`, dentro del programa de la principal) las ejecuta en un solo hilo con su propia conexión; la sesión sale del token, nunca de lo que mande la otra PC; cada operación lleva identificador y un reintento recibe la misma respuesta; las dos PC deben tener la misma versión. Datos en JSON con tipos conocidos (`red/codec.py`, sin pickle). En la segunda PC `con` es una `ConexionRemota` (`red/cliente.py`): una conexión SQLite vacía que avisa si alguien intenta usarla como base. Los logos viajan y se guardan en una copia local; PDF, recibos y reportes se guardan en la PC que los hace. En la segunda PC no aparecen Respaldos ni Carga masiva. Para probar: en la principal `NIDO_SERVIDOR=1` (o `127.0.0.1` para no abrir la red) y en la segunda `NIDO_PRINCIPAL=<ip>`. Probado: dos procesos con 150 cobros cada uno dejan 300 folios seguidos y el total cuadra; cuatro cajas que cobran el mismo adeudo a la vez: cobra una y las otras reciben «debe $0.00»; un cajero que manda una sesión de administrador recibe «solo administradores»; el programa real como principal y otro proceso que cobra desde la pantalla Cobrar (folio, cajera y bitácora correctos, recibo con logos). 605 pruebas pasan y Pyright sin errores. **Falta probarlo en dos PC reales.**
+- **Pendiente para la parte 2** (encontrado en la prueba de concepto): cifrado (TLS) y emparejamiento con código, y que el servidor no arranque sin ellos fuera de pruebas; límite de intentos para entrar y para el código de recuperación; las sesiones vencen, se cierran al salir y dejan de servir si desactivan al usuario; recordar las operaciones hechas en la base (hoy en memoria: si se reinicia la principal a medio cobro, un reintento podría repetirlo); fecha de la principal (varias pantallas mandan `al=hoy()` de su propia PC, y el servidor debería usar la suya); documentos escaneados, logo nuevo y carga masiva desde la segunda PC; actualizar la segunda PC sin respaldo local; permiso del Firewall de Windows.
 
 ### Se acepta cuando
 

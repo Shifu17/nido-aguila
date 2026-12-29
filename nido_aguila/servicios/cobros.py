@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.cargos import Cargo, cargos_de_tutor
 from nido_aguila.servicios.dinero import formato
@@ -29,6 +30,7 @@ def folio_texto(anio: int, consecutivo: int) -> str:
     return f"{consecutivo:04d}/{anio % 100:02d}"
 
 
+@remota
 def adeudos_de_tutor(con: sqlite3.Connection, tutor_id: int) -> list[Cargo]:
     """Cargos con saldo de todos los hijos del tutor (también de los que ya se dieron de baja), del más antiguo."""
     return [c for c in cargos_de_tutor(con, tutor_id) if c.saldo > 0]
@@ -47,6 +49,7 @@ def repartir(adeudos: list[Cargo], monto: int) -> dict[int, int]:
     return reparto
 
 
+@remota
 def cobrar(con: sqlite3.Connection, por: Sesion | None, tutor_id: int, abonos: dict[int, int], metodo: str,
            referencia: str = "") -> int:
     """Registra un recibo con lo que se paga de cada cargo ({cargo_id: centavos}). Devuelve el id del pago."""
@@ -163,6 +166,7 @@ def _recibo(con: sqlite3.Connection, f: sqlite3.Row, con_lineas: bool = True) ->
                   _lineas(con, f["id"]) if con_lineas else ())
 
 
+@remota
 def obtener_recibo(con: sqlite3.Connection, pago_id: int) -> Recibo:
     f = con.execute(_SQL_RECIBOS + " WHERE p.id=?", (pago_id,)).fetchone()
     if f is None:
@@ -179,6 +183,7 @@ def _folio_buscado(texto: str) -> tuple[int, int | None] | None:
     return int(m.group(1)), (2000 + int(anio) if anio and len(anio) == 2 else int(anio) if anio else None)
 
 
+@remota
 def buscar_recibos(con: sqlite3.Connection, texto: str = "", desde: date | None = None, hasta: date | None = None,
                    tutor_id: int | None = None, incluir_cancelados: bool = True) -> list[Recibo]:
     """Recibos del más nuevo al más viejo. El texto busca folio, tutor o jugador (sin importar acentos)."""
@@ -216,6 +221,7 @@ def total_cobrado(recibos: list[Recibo]) -> int:
     return sum(r.total for r in recibos if not r.cancelado)
 
 
+@remota
 def cancelar_recibo(con: sqlite3.Connection, por: Sesion | None, pago_id: int, motivo: str) -> None:
     """Solo administradores. El folio se queda (marcado como cancelado) y los cargos vuelven a deberse."""
     sesion = requiere_admin(por)
@@ -232,6 +238,7 @@ def cancelar_recibo(con: sqlite3.Connection, por: Sesion | None, pago_id: int, m
                   f"Folio {r.folio}: {r.tutor}, {formato(r.total)} ({motivo})")
 
 
+@remota
 def registrar_reimpresion(con: sqlite3.Connection, por: Sesion | None, pago_id: int) -> None:
     """Cada reimpresión de un recibo queda en la bitácora."""
     r = obtener_recibo(con, pago_id)

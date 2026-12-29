@@ -481,7 +481,7 @@ class PestanaCobrar(QWidget):
             return
         tutor = self.tutor.currentText().split(" · ")[0]
         mensaje = (f"¿Registrar el cobro de {formato(total)} a {tutor}?\n\n"
-                   f"{len(abonos)} concepto{'s' if len(abonos) != 1 else ''} · {self.metodo.currentText()}")
+                   f"{cuenta(len(abonos), 'concepto')} · {self.metodo.currentText()}")
         if cambio:
             mensaje += f"\nCambio: {formato(cambio)}"
         if not confirmar(self, mensaje):

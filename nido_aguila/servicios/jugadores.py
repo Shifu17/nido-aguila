@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios.ajustes import Categoria, categoria_para_anio, listar_categorias
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
@@ -176,6 +177,7 @@ def _tutor(f: sqlite3.Row) -> Tutor:
                  f["rfc"], f["domicilio"])
 
 
+@remota
 def obtener_tutor(con: sqlite3.Connection, tutor_id: int) -> Tutor:
     f = con.execute("SELECT * FROM tutores WHERE id=?", (tutor_id,)).fetchone()
     if f is None:
@@ -183,6 +185,7 @@ def obtener_tutor(con: sqlite3.Connection, tutor_id: int) -> Tutor:
     return _tutor(f)
 
 
+@remota
 def listar_tutores(con: sqlite3.Connection, texto: str = "") -> list[ResumenTutor]:
     """Todos los tutores (por nombre). El texto busca en nombre, teléfonos y nombres de sus hijos."""
     hijos: dict[int, list[tuple[str, str]]] = {}
@@ -205,6 +208,7 @@ def listar_tutores(con: sqlite3.Connection, texto: str = "") -> list[ResumenTuto
     return resultado
 
 
+@remota
 def tutores_con_telefono(con: sqlite3.Connection, telefono: str, excepto: int | None = None) -> list[Tutor]:
     """Tutores que ya tienen ese teléfono (para avisar antes de registrar a la misma familia dos veces)."""
     tel = normalizar_telefono(telefono)
@@ -238,6 +242,7 @@ def _validar_tutor(t: Tutor) -> Tutor:
                  consentimiento, (t.notas or "").strip() or None, normalizar_rfc(t.rfc), _limpio(t.domicilio))
 
 
+@remota
 def guardar_tutor(con: sqlite3.Connection, por: Sesion | None, t: Tutor) -> int:
     """Crea (id=None) o modifica un tutor. Devuelve su id."""
     por = _requiere_sesion(por)
@@ -310,6 +315,7 @@ def _jugador(f: sqlite3.Row) -> Jugador:
                    f["estatus"], f["fecha_alta"], f["curp"], f["grupo_id"])
 
 
+@remota
 def obtener_jugador(con: sqlite3.Connection, jugador_id: int) -> Jugador:
     f = con.execute("SELECT * FROM jugadores WHERE id=?", (jugador_id,)).fetchone()
     if f is None:
@@ -317,16 +323,19 @@ def obtener_jugador(con: sqlite3.Connection, jugador_id: int) -> Jugador:
     return _jugador(f)
 
 
+@remota
 def siguiente_numero(con: sqlite3.Connection) -> int:
     """El número que sigue (los de las bajas no se reutilizan)."""
     return (con.execute("SELECT MAX(numero) FROM jugadores").fetchone()[0] or 0) + 1
 
 
+@remota
 def hijos_de(con: sqlite3.Connection, tutor_id: int, solo_activos: bool = False) -> list[Jugador]:
     sql = "SELECT * FROM jugadores WHERE tutor_id=?" + (" AND estatus='activo'" if solo_activos else "")
     return [_jugador(f) for f in con.execute(sql + " ORDER BY fecha_nac, nombre", (tutor_id,))]
 
 
+@remota
 def buscar_jugadores(con: sqlite3.Connection, texto: str = "", categoria_id: int | None = None,
                      estatus: str | None = "activo", grupo_id: int | None = None) -> list[FilaJugador]:
     """Busca por nombre del jugador o del tutor (sin importar acentos), número de jugador, teléfono o CURP."""
@@ -358,6 +367,7 @@ def buscar_jugadores(con: sqlite3.Connection, texto: str = "", categoria_id: int
     return resultado
 
 
+@remota
 def categoria_que_toca(con: sqlite3.Connection, fecha_nac: date, categoria_id: int | None) -> Categoria:
     """La categoría elegida a mano, o la que corresponde al año de nacimiento si no se eligió."""
     if categoria_id is None:
@@ -400,6 +410,7 @@ def _no_duplicado(con: sqlite3.Connection, nombre: str, fecha_nac: date, excepto
             raise ErrorUsuario(f"{f['nombre']} ya está registrado con el número {f['numero']}.")
 
 
+@remota
 def inscribir_jugador(con: sqlite3.Connection, por: Sesion | None, tutor_id: int, nombre: str, fecha_nac: date,
                       categoria_id: int | None = None, numero: int | None = None,
                       fecha_alta: date | None = None, curp: str | None = None, grupo_id: int | None = None) -> int:
@@ -435,6 +446,7 @@ def inscribir_jugador(con: sqlite3.Connection, por: Sesion | None, tutor_id: int
         return nuevo
 
 
+@remota
 def editar_jugador(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tutor_id: int, nombre: str,
                    fecha_nac: date, categoria_id: int | None, numero: int, curp: object = _IGUAL,
                    grupo_id: object = _IGUAL) -> None:
@@ -497,6 +509,7 @@ def _ultimo_movimiento(con: sqlite3.Connection, jugador_id: int) -> date | None:
     return de_iso(f[0]) if f and f[0] else None
 
 
+@remota
 def dar_de_baja(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, motivo: str,
                 fecha: date | None = None) -> None:
     por = _requiere_sesion(por)
@@ -519,6 +532,7 @@ def dar_de_baja(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, mo
         registrar(con, por, "baja de jugador", f"#{j.numero} {j.nombre}: {motivo_limpio}")
 
 
+@remota
 def reingresar(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, fecha: date | None = None,
                categoria_id: int | None = None, motivo: str = "") -> None:
     """Vuelve a activar a un jugador. La categoría se recalcula (pudo cambiar de temporada)."""
@@ -543,6 +557,7 @@ def reingresar(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, fec
         registrar(con, por, "reingreso de jugador", f"#{j.numero} {j.nombre}, {categoria.nombre}")
 
 
+@remota
 def historial(con: sqlite3.Connection, jugador_id: int) -> list[Movimiento]:
     filas = con.execute("SELECT m.tipo, m.fecha, m.motivo, u.nombre AS usuario FROM movimientos_jugador m"
                         " LEFT JOIN usuarios u ON u.id=m.usuario_id WHERE m.jugador_id=? ORDER BY m.fecha, m.id",

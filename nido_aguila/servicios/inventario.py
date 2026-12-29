@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from datetime import date
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
+from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import ahora, de_iso, hoy, iso
 from nido_aguila.servicios.usuarios import Sesion, requiere_admin
 
@@ -104,11 +106,13 @@ def _articulo(f: sqlite3.Row) -> Articulo:
                     f["prestado"])
 
 
+@remota
 def listar_articulos(con: sqlite3.Connection, solo_activos: bool = True) -> list[Articulo]:
     sql = _SQL + (" WHERE a.activo=1" if solo_activos else "") + " ORDER BY a.nombre COLLATE NOCASE"
     return [_articulo(f) for f in con.execute(sql)]
 
 
+@remota
 def obtener_articulo(con: sqlite3.Connection, articulo_id: int) -> Articulo:
     f = con.execute(_SQL + " WHERE a.id=?", (articulo_id,)).fetchone()
     if f is None:
@@ -116,6 +120,7 @@ def obtener_articulo(con: sqlite3.Connection, articulo_id: int) -> Articulo:
     return _articulo(f)
 
 
+@remota
 def bajo_minimo(con: sqlite3.Connection) -> list[Articulo]:
     """Artículos activos con menos piezas que su mínimo (para comprar)."""
     return [a for a in listar_articulos(con) if a.faltan]
@@ -128,6 +133,7 @@ def _movimiento(con: sqlite3.Connection, sesion: Sesion, articulo_id: int, tipo:
                 (articulo_id, ahora(), tipo, cantidad, motivo, prestamo_id, sesion.id))
 
 
+@remota
 def guardar_articulo(con: sqlite3.Connection, por: Sesion | None, articulo_id: int | None, nombre: str,
                      minimo: int, notas: str = "", existencia_inicial: int = 0, activo: bool = True) -> int:
     """Crea (articulo_id=None) o modifica un artículo. La existencia inicial solo vale al crearlo."""
@@ -161,6 +167,7 @@ def guardar_articulo(con: sqlite3.Connection, por: Sesion | None, articulo_id: i
     return articulo_id
 
 
+@remota
 def entrada(con: sqlite3.Connection, por: Sesion | None, articulo_id: int, cantidad: int, motivo: str) -> None:
     """Piezas que llegan: compra, donación, reposición."""
     sesion = _sesion(por)
@@ -171,6 +178,7 @@ def entrada(con: sqlite3.Connection, por: Sesion | None, articulo_id: int, canti
         _movimiento(con, sesion, articulo_id, "entrada", cantidad, motivo)
 
 
+@remota
 def baja(con: sqlite3.Connection, por: Sesion | None, articulo_id: int, cantidad: int, motivo: str) -> None:
     """Piezas que ya no sirven o se perdieron (solo administradores)."""
     sesion = requiere_admin(por)
@@ -185,6 +193,7 @@ def baja(con: sqlite3.Connection, por: Sesion | None, articulo_id: int, cantidad
         registrar(con, sesion, "baja de utilería", f"{a.nombre}: {cantidad} ({motivo})")
 
 
+@remota
 def ajustar(con: sqlite3.Connection, por: Sesion | None, articulo_id: int, contadas: int,
             motivo: str = "Conteo físico") -> int:
     """Iguala lo disponible a lo que se contó en la bodega (solo administradores). Regresa la diferencia."""
@@ -202,6 +211,7 @@ def ajustar(con: sqlite3.Connection, por: Sesion | None, articulo_id: int, conta
     return diferencia
 
 
+@remota
 def prestar(con: sqlite3.Connection, por: Sesion | None, articulo_id: int, cantidad: int, a_quien: str,
             devolver_el: date | None = None, notas: str = "") -> int:
     sesion = _sesion(por)
@@ -226,6 +236,7 @@ def prestar(con: sqlite3.Connection, por: Sesion | None, articulo_id: int, canti
         return nuevo
 
 
+@remota
 def devolver(con: sqlite3.Connection, por: Sesion | None, prestamo_id: int, devueltos: int) -> int:
     """Registra la devolución. Las piezas que no regresaron se dan de baja; regresa cuántas faltaron."""
     sesion = _sesion(por)
@@ -253,6 +264,7 @@ def _prestamo(f: sqlite3.Row) -> Prestamo:
                     f["devolver_el"], f["notas"] or "", f["devuelto"], f["devueltos"])
 
 
+@remota
 def obtener_prestamo(con: sqlite3.Connection, prestamo_id: int) -> Prestamo:
     f = con.execute(_SQL_PRESTAMOS + " WHERE p.id=?", (prestamo_id,)).fetchone()
     if f is None:
@@ -260,6 +272,7 @@ def obtener_prestamo(con: sqlite3.Connection, prestamo_id: int) -> Prestamo:
     return _prestamo(f)
 
 
+@remota
 def prestamos(con: sqlite3.Connection, solo_abiertos: bool = True) -> list[Prestamo]:
     """Los abiertos primero (los más viejos arriba); después, los devueltos más recientes."""
     sql = _SQL_PRESTAMOS + (" WHERE p.devuelto IS NULL" if solo_abiertos else "") \
@@ -267,6 +280,7 @@ def prestamos(con: sqlite3.Connection, solo_abiertos: bool = True) -> list[Prest
     return [_prestamo(f) for f in con.execute(sql)]
 
 
+@remota
 def historial(con: sqlite3.Connection, articulo_id: int) -> list[Evento]:
     """Movimientos y préstamos del artículo, del más nuevo al más viejo."""
     eventos: list[Evento] = []
@@ -276,7 +290,7 @@ def historial(con: sqlite3.Connection, articulo_id: int) -> list[Evento]:
     for f in con.execute("SELECT p.*, COALESCE(u.nombre, '') AS quien, COALESCE(r.nombre, '') AS recibio"
                          " FROM prestamos p LEFT JOIN usuarios u ON u.id = p.usuario_id"
                          " LEFT JOIN usuarios r ON r.id = p.recibio_por WHERE p.articulo_id=?", (articulo_id,)):
-        piezas = f"{f['cantidad']} pieza{'s' if f['cantidad'] != 1 else ''}"
+        piezas = cuenta(f["cantidad"], "pieza")
         eventos.append(Evento(f["fecha"], "Préstamo", 0, f"{piezas} a {f['a_quien']}", f["quien"]))
         if f["devuelto"]:
             eventos.append(Evento(f["devuelto"], "Devolución", 0,

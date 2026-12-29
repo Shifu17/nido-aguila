@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from nido_aguila.paleta import AMARILLO, MARINO, SUAVE, sin_gato
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios import cobros, resumen
 from nido_aguila.servicios.ajustes import General
@@ -104,6 +105,7 @@ def _rango(desde: date, hasta: date) -> tuple[str, str]:
 
 # --- Ingresos ------------------------------------------------------------------------------------
 
+@remota
 def ingresos(con: sqlite3.Connection, por: Sesion | None, desde: date, hasta: date) -> Reporte:
     """Lo cobrado con recibo (sin los cancelados): por concepto, por forma de pago, por día y cada recibo."""
     sesion = requiere_admin(por)
@@ -149,6 +151,7 @@ def ingresos(con: sqlite3.Connection, por: Sesion | None, desde: date, hasta: da
 
 # --- Morosos -------------------------------------------------------------------------------------
 
+@remota
 def morosos(con: sqlite3.Connection, por: Sesion | None, al: date | None = None) -> Reporte:
     """Familias con pagos vencidos y el detalle de cada cargo vencido."""
     sesion = requiere_admin(por)
@@ -178,6 +181,7 @@ def morosos(con: sqlite3.Connection, por: Sesion | None, al: date | None = None)
 
 # --- Becados -------------------------------------------------------------------------------------
 
+@remota
 def becados(con: sqlite3.Connection, por: Sesion | None, periodo: str) -> Reporte:
     """Becas vigentes en el mes y los descuentos (becas y hermanos) de sus mensualidades."""
     sesion = requiere_admin(por)
@@ -218,6 +222,7 @@ def becados(con: sqlite3.Connection, por: Sesion | None, periodo: str) -> Report
 MOVIMIENTOS = {"alta": "Alta", "baja": "Baja", "reingreso": "Reingreso"}
 
 
+@remota
 def altas_bajas(con: sqlite3.Connection, por: Sesion | None, desde: date, hasta: date) -> Reporte:
     sesion = requiere_admin(por)
     periodo = _periodo(desde, hasta)
@@ -252,6 +257,7 @@ def altas_bajas(con: sqlite3.Connection, por: Sesion | None, desde: date, hasta:
 
 # --- Corte de caja -------------------------------------------------------------------------------
 
+@remota
 def corte_de_caja(con: sqlite3.Connection, por: Sesion | None, dia: date,
                   usuario_id: int | None = None) -> Reporte:
     """Lo cobrado en el día por forma de pago y por quién cobró, con cada folio (también los cancelados).

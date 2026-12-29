@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from nido_aguila.servicios import buscador
+from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.cobro import DialogoRecibo
 from nido_aguila.ui.comun import (Navegador, ajustar_columnas, aviso, barra, boton, celda, dato_seleccionado,
@@ -53,7 +54,7 @@ class PaginaBusqueda(QWidget):
         else:
             n = len(resultados)
             mas = " (se muestran los primeros)" if n >= buscador.LIMITE else ""
-            self.resumen.setText(f"{n} resultado{'s' if n != 1 else ''} para «{texto.strip()}»{mas}. "
+            self.resumen.setText(f"{cuenta(n, 'resultado')} para «{texto.strip()}»{mas}. "
                                  "Doble clic: cobrar a la familia o ver el recibo.")
 
     def recargar(self) -> None:

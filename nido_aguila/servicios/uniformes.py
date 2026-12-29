@@ -11,11 +11,13 @@ from dataclasses import dataclass
 from datetime import date
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.dinero import formato
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import normalizar, obtener_jugador
+from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import ahora
 from nido_aguila.servicios.usuarios import Sesion
 
@@ -77,12 +79,14 @@ def normalizar_talla(talla: str) -> str:
     return talla
 
 
+@remota
 def prendas(con: sqlite3.Connection) -> list[tuple[int, str, int]]:
     """(concepto_id, nombre, precio) de los conceptos de uniforme activos."""
     return [(f["id"], f["nombre"], f["precio"]) for f in con.execute(
         "SELECT id, nombre, precio FROM conceptos WHERE tipo='uniforme' AND activo=1 ORDER BY nombre")]
 
 
+@remota
 def pedir(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, concepto_id: int, talla: str,
           cantidad: int = 1, precio: int | None = None, numero_playera: str = "", notas: str = "",
           vence: date | None = None) -> int:
@@ -129,6 +133,7 @@ def _pedido(con: sqlite3.Connection, f: sqlite3.Row) -> Pedido:
                   f["entregado"], cg.obtener_cargo(con, f["cargo_id"]))
 
 
+@remota
 def obtener_pedido(con: sqlite3.Connection, pedido_id: int) -> Pedido:
     f = con.execute(_SQL + " WHERE p.id=?", (pedido_id,)).fetchone()
     if f is None:
@@ -136,6 +141,7 @@ def obtener_pedido(con: sqlite3.Connection, pedido_id: int) -> Pedido:
     return _pedido(con, f)
 
 
+@remota
 def pedidos(con: sqlite3.Connection, estado: str | None = None, texto: str = "",
             jugador_id: int | None = None) -> list[Pedido]:
     """Del más nuevo al más viejo. `texto` busca en jugador, tutor, prenda y talla, sin importar acentos."""
@@ -153,6 +159,7 @@ def pedidos(con: sqlite3.Connection, estado: str | None = None, texto: str = "",
     return lista
 
 
+@remota
 def entregar(con: sqlite3.Connection, por: Sesion | None, pedido_id: int) -> None:
     if por is None:
         raise ErrorUsuario("Inicia sesión para registrar entregas.")
@@ -167,6 +174,7 @@ def entregar(con: sqlite3.Connection, por: Sesion | None, pedido_id: int) -> Non
                   + (f" (debía {formato(p.saldo)})" if p.saldo else ""))
 
 
+@remota
 def cancelar_pedido(con: sqlite3.Connection, por: Sesion | None, pedido_id: int, motivo: str) -> None:
     """Cancela el cargo del pedido (solo administradores y si no tiene pagos con recibo)."""
     p = obtener_pedido(con, pedido_id)
@@ -185,6 +193,7 @@ class PorTalla:
     pagadas: int           # piezas de pedidos ya pagados completos
 
 
+@remota
 def por_talla(con: sqlite3.Connection) -> list[PorTalla]:
     """Piezas por entregar, por prenda y talla (la lista para el proveedor)."""
     grupos: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
@@ -204,7 +213,7 @@ def lista_proveedor(club: str, filas: list[PorTalla]) -> str:
         if f.prenda != prenda:
             prenda = f.prenda
             renglones.append(f"\n{prenda}:")
-        renglones.append(f"• Talla {f.talla}: {f.piezas} pieza{'s' if f.piezas != 1 else ''}")
+        renglones.append(f"• Talla {f.talla}: {cuenta(f.piezas, 'pieza')}")
     total = sum(f.piezas for f in filas)
-    renglones.append(f"\nTotal: {total} pieza{'s' if total != 1 else ''}")
+    renglones.append(f"\nTotal: {cuenta(total, 'pieza')}")
     return "\n".join(renglones)

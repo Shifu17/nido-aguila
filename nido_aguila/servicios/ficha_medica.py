@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import inscribir_jugador, obtener_jugador, obtener_tutor
@@ -56,11 +57,13 @@ def estado_certificado(vence: str | None, al: date | None = None) -> EstadoCerti
     return EstadoCertificado("vigente", f"Vigente al {fecha_corta(vence)}")
 
 
+@remota
 def tiene_consentimiento(con: sqlite3.Connection, jugador_id: int) -> bool:
     j = obtener_jugador(con, jugador_id)
     return obtener_tutor(con, j.tutor_id).consentimiento_fecha is not None
 
 
+@remota
 def leer_ficha(con: sqlite3.Connection, por: Sesion | None, jugador_id: int) -> Ficha:
     """Devuelve la ficha (vacía si no tiene) y deja la consulta en la bitácora."""
     requiere_admin(por)
@@ -78,6 +81,7 @@ def _texto(valor: str) -> str | None:
     return valor.strip() or None
 
 
+@remota
 def guardar_ficha(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, ficha: Ficha) -> None:
     sesion = requiere_admin(por)
     if ficha.tipo_sangre and ficha.tipo_sangre not in TIPOS_SANGRE:
@@ -110,6 +114,7 @@ def guardar_ficha(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, 
         registrar(con, sesion, "cambio de ficha médica", f"#{j.numero} {j.nombre}")
 
 
+@remota
 def inscribir_con_ficha(con: sqlite3.Connection, por: Sesion | None, ficha: Ficha, tutor_id: int, nombre: str,
                         fecha_nac: date, categoria_id: int | None = None, numero: int | None = None,
                         fecha_alta: date | None = None, curp: str | None = None, grupo_id: int | None = None) -> int:
@@ -122,6 +127,7 @@ def inscribir_con_ficha(con: sqlite3.Connection, por: Sesion | None, ficha: Fich
         return nuevo
 
 
+@remota
 def vencimientos_certificado(con: sqlite3.Connection, por: Sesion | None) -> dict[int, str | None]:
     """Fecha de vencimiento del certificado de cada jugador activo (None = no ha entregado).
 

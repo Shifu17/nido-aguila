@@ -10,6 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorPermiso, ErrorUsuario
 from nido_aguila.servicios.tiempo import ahora
@@ -110,10 +111,12 @@ def _validar_rol(rol: str) -> str:
 
 # --- Consultas -----------------------------------------------------------------------
 
+@remota
 def hay_usuarios(con: sqlite3.Connection) -> bool:
     return con.execute("SELECT EXISTS (SELECT 1 FROM usuarios)").fetchone()[0] == 1
 
 
+@remota
 def listar_usuarios(con: sqlite3.Connection) -> list[Usuario]:
     filas = con.execute("SELECT id, usuario, nombre, rol, activo FROM usuarios ORDER BY activo DESC, nombre")
     return [Usuario(f["id"], f["usuario"], f["nombre"], f["rol"], bool(f["activo"])) for f in filas]
@@ -132,6 +135,7 @@ def _admins_activos(con: sqlite3.Connection) -> int:
 
 # --- Acciones ------------------------------------------------------------------------
 
+@remota
 def iniciar_sesion(con: sqlite3.Connection, usuario: str, clave: str) -> Sesion:
     fila = con.execute("SELECT * FROM usuarios WHERE usuario=?", (usuario.strip(),)).fetchone()
     if fila is None:
@@ -147,6 +151,7 @@ def iniciar_sesion(con: sqlite3.Connection, usuario: str, clave: str) -> Sesion:
     return sesion
 
 
+@remota
 def crear_usuario(con: sqlite3.Connection, por: Sesion | None, usuario: str, nombre: str,
                   rol: str, clave: str) -> int:
     """Crea un usuario. El primero de todos debe ser administrador y no requiere sesión."""
@@ -168,6 +173,7 @@ def crear_usuario(con: sqlite3.Connection, por: Sesion | None, usuario: str, nom
     return nuevo
 
 
+@remota
 def editar_usuario(con: sqlite3.Connection, por: Sesion, usuario_id: int, nombre: str, rol: str) -> None:
     requiere_admin(por)
     nombre, rol = _validar_nombre(nombre), _validar_rol(rol)
@@ -180,6 +186,7 @@ def editar_usuario(con: sqlite3.Connection, por: Sesion, usuario_id: int, nombre
             registrar(con, por, "cambio de rol", f"{fila['usuario']}: {ROLES[fila['rol']]} → {ROLES[rol]}")
 
 
+@remota
 def cambiar_activo(con: sqlite3.Connection, por: Sesion, usuario_id: int, activo: bool) -> None:
     requiere_admin(por)
     with transaccion(con):
@@ -193,6 +200,7 @@ def cambiar_activo(con: sqlite3.Connection, por: Sesion, usuario_id: int, activo
         registrar(con, por, "usuario activado" if activo else "usuario desactivado", fila["usuario"])
 
 
+@remota
 def cambiar_clave(con: sqlite3.Connection, por: Sesion, usuario_id: int, nueva: str,
                   actual: str | None = None) -> None:
     """Cada quien cambia la suya con su contraseña actual; un administrador puede poner otra a cualquiera."""
@@ -221,10 +229,12 @@ def _normalizar_codigo(codigo: str) -> str:
     return re.sub(r"[\s-]", "", codigo).upper()
 
 
+@remota
 def tiene_codigo(con: sqlite3.Connection, usuario_id: int) -> bool:
     return _obtener(con, usuario_id)["recuperacion_hash"] is not None
 
 
+@remota
 def generar_codigo_recuperacion(con: sqlite3.Connection, por: Sesion | None) -> str:
     """Código nuevo para el usuario de la sesión; el anterior deja de servir. Se muestra una sola vez."""
     if por is None:
@@ -238,6 +248,7 @@ def generar_codigo_recuperacion(con: sqlite3.Connection, por: Sesion | None) -> 
     return codigo
 
 
+@remota
 def recuperar_clave(con: sqlite3.Connection, usuario: str, codigo: str, nueva: str) -> str:
     """Pone una contraseña nueva con el código de recuperación. El código usado deja de servir y se
     regresa uno nuevo, que hay que guardar."""

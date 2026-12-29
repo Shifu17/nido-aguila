@@ -13,6 +13,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios.ajustes import carpeta_de
 from nido_aguila.servicios.ficha_medica import tiene_consentimiento
 from nido_aguila.servicios.bitacora import registrar
@@ -63,11 +64,13 @@ def carpeta(con: sqlite3.Connection) -> Path:
 
 # --- Tipos de documento ----------------------------------------------------------------
 
+@remota
 def listar_tipos(con: sqlite3.Connection, solo_activos: bool = False) -> list[TipoDocumento]:
     sql = "SELECT * FROM tipos_documento" + (" WHERE activo=1" if solo_activos else "") + " ORDER BY orden, nombre"
     return [TipoDocumento(f["id"], f["nombre"], f["orden"], bool(f["activo"])) for f in con.execute(sql)]
 
 
+@remota
 def guardar_tipo(con: sqlite3.Connection, por: Sesion | None, t: TipoDocumento) -> int:
     """Crea (id=None) o modifica un tipo de documento. No se borran: se desactivan. Solo administradores."""
     sesion = requiere_admin(por)
@@ -96,6 +99,7 @@ def guardar_tipo(con: sqlite3.Connection, por: Sesion | None, t: TipoDocumento) 
 
 # --- Documentos de un jugador ----------------------------------------------------------
 
+@remota
 def de_jugador(con: sqlite3.Connection, jugador_id: int) -> dict[int, Documento]:
     """{tipo_id: Documento} de lo que entregó."""
     filas = con.execute("SELECT d.*, t.nombre AS tipo, u.nombre AS usuario FROM documentos d"
@@ -158,6 +162,7 @@ def registrar_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id:
                   + (" (con archivo)" if archivo else ""))
 
 
+@remota
 def quitar_documento(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tipo_id: int) -> None:
     """Lo marca otra vez como faltante (por ejemplo, se registró por error). El archivo no se borra."""
     sesion = _requiere_sesion(por)
@@ -185,6 +190,7 @@ def ruta_archivo(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, t
     return ruta
 
 
+@remota
 def resumen(con: sqlite3.Connection, texto: str = "", categoria_id: int | None = None,
             solo_faltantes: bool = False, grupo_id: int | None = None) -> list[FilaDocumentos]:
     """Jugadores activos con los documentos que entregaron y los que les faltan."""

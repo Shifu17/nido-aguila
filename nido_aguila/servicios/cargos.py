@@ -16,12 +16,14 @@ from dataclasses import dataclass
 from datetime import date
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios.ajustes import (Concepto, concepto_recargo_id, descuento_por_hermanos,
                                           leer_descuentos_hermanos, leer_general, leer_recargos)
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.dinero import formato, porcentaje_de, porcentaje_texto
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import obtener_jugador
+from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import MESES, ahora, de_iso, hoy, iso
 from nido_aguila.servicios.usuarios import Sesion, requiere_admin
 
@@ -70,6 +72,7 @@ def validar_mes(periodo: str) -> str:
     return periodo
 
 
+@remota
 def vencimiento_de(con: sqlite3.Connection, periodo: str) -> date:
     """La mensualidad de un mes vence el día configurado en Ajustes."""
     return date(int(periodo[:4]), int(periodo[5:7]), leer_general(con).dia_vencimiento)
@@ -98,6 +101,7 @@ class Beca:
         return "Terminada" if self.hasta and self.hasta < periodo else f"Empieza en {periodo_texto(self.desde)}"
 
 
+@remota
 def listar_becas(con: sqlite3.Connection, jugador_id: int | None = None) -> list[Beca]:
     sql = ("SELECT b.*, j.nombre AS jugador, j.numero FROM becas b JOIN jugadores j ON j.id=b.jugador_id"
            + (" WHERE b.jugador_id=?" if jugador_id is not None else "") + " ORDER BY j.nombre, b.desde")
@@ -110,6 +114,7 @@ def _se_enciman(a_desde: str, a_hasta: str | None, b_desde: str, b_hasta: str | 
     return (a_hasta is None or b_desde <= a_hasta) and (b_hasta is None or a_desde <= b_hasta)
 
 
+@remota
 def asignar_beca(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, porcentaje: int, motivo: str,
                  desde: str, hasta: str | None = None) -> int:
     """Una beca por jugador a la vez: si ya tiene una en esos meses, hay que terminarla primero."""
@@ -138,6 +143,7 @@ def asignar_beca(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, p
         return nueva
 
 
+@remota
 def terminar_beca(con: sqlite3.Connection, por: Sesion | None, beca_id: int, ultimo_mes: str) -> None:
     sesion = requiere_admin(por)
     validar_mes(ultimo_mes)
@@ -227,6 +233,7 @@ class Propuesta:
         return self.importe - self.descuento
 
 
+@remota
 def concepto_de_tipo(con: sqlite3.Connection, tipo: str) -> Concepto:
     f = con.execute("SELECT * FROM conceptos WHERE tipo=? AND activo=1 ORDER BY id LIMIT 1", (tipo,)).fetchone()
     if f is None:
@@ -237,11 +244,13 @@ def concepto_de_tipo(con: sqlite3.Connection, tipo: str) -> Concepto:
 SIN_MENSUALIDAD = "La mensualidad no tiene precio. Un administrador lo pone en Ajustes → Conceptos."
 
 
+@remota
 def falta_mensualidad(con: sqlite3.Connection) -> bool:
     """Todavía no se escribe de cuánto es la mensualidad del club: no se puede generar."""
     return concepto_de_tipo(con, "mensualidad").precio <= 0
 
 
+@remota
 def proponer(con: sqlite3.Connection, tipo: str, periodo: str) -> list[Propuesta]:
     """Lo que se cobraría a cada jugador activo por la mensualidad de un mes o la inscripción de un año.
 
@@ -290,6 +299,7 @@ def _insertar(con: sqlite3.Connection, sesion: Sesion, p: Propuesta, pagado_prev
     return nuevo
 
 
+@remota
 def generar(con: sqlite3.Connection, por: Sesion | None, tipo: str, periodo: str) -> int:
     """Crea los cargos que faltan (los que ya existen no se tocan). Devuelve cuántos se crearon."""
     sesion = _requiere_sesion(por)
@@ -378,19 +388,23 @@ def _listar(con: sqlite3.Connection, donde: str, valor: int, incluir_cancelados:
     return [_cargo(f) for f in con.execute(sql, (valor,))]
 
 
+@remota
 def cargos_de_tutor(con: sqlite3.Connection, tutor_id: int, incluir_cancelados: bool = False) -> list[Cargo]:
     return _listar(con, "j.tutor_id", tutor_id, incluir_cancelados)
 
 
+@remota
 def cargos_de_jugador(con: sqlite3.Connection, jugador_id: int, incluir_cancelados: bool = False) -> list[Cargo]:
     return _listar(con, "c.jugador_id", jugador_id, incluir_cancelados)
 
 
+@remota
 def cargos_vigentes(con: sqlite3.Connection) -> list[Cargo]:
     """Todos los cargos sin cancelar (para el inicio y los reportes)."""
     return [_cargo(f) for f in con.execute(_SQL_CARGOS + " WHERE c.cancelado=0 ORDER BY c.vence, c.id")]
 
 
+@remota
 def obtener_cargo(con: sqlite3.Connection, cargo_id: int) -> Cargo:
     f = con.execute(_SQL_CARGOS + " WHERE c.id=?", (cargo_id,)).fetchone()
     if f is None:
@@ -402,11 +416,13 @@ def total_saldo(cargos: list[Cargo]) -> int:
     return sum(c.saldo for c in cargos)
 
 
+@remota
 def adeudo_de_jugador(con: sqlite3.Connection, jugador_id: int) -> list[Cargo]:
     """Lo que debe un jugador (cargos con saldo), para avisar antes de darlo de baja o reingresarlo."""
     return [c for c in cargos_de_jugador(con, jugador_id) if c.saldo > 0]
 
 
+@remota
 def agregar_cargo(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, concepto_id: int, importe: int,
                   detalle: str = "", vence: date | None = None, anio: int | None = None) -> int:
     """Cargo de inscripción u otro concepto a un jugador. Las mensualidades se generan por mes y los
@@ -418,6 +434,7 @@ def agregar_cargo(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, 
         return crear_cargo(con, sesion, jugador_id, concepto_id, importe, detalle, vence, anio)
 
 
+@remota
 def crear_cargo(con: sqlite3.Connection, sesion: Sesion, jugador_id: int, concepto_id: int, importe: int,
                 detalle: str = "", vence: date | None = None, anio: int | None = None,
                 uniforme: bool = False) -> int:
@@ -454,6 +471,7 @@ def crear_cargo(con: sqlite3.Connection, sesion: Sesion, jugador_id: int, concep
     return nuevo
 
 
+@remota
 def cancelar_cargo(con: sqlite3.Connection, por: Sesion | None, cargo_id: int, motivo: str) -> None:
     """Solo administradores. Un cargo con pagos aplicados no se cancela: primero se cancela el recibo."""
     sesion = requiere_admin(por)
@@ -503,6 +521,7 @@ def _pagado_antes_de(con: sqlite3.Connection, cargo_id: int, dia: date) -> int:
                        " WHERE a.cargo_id=? AND p.cancelado=0 AND p.fecha < ?", (cargo_id, iso(dia))).fetchone()[0]
 
 
+@remota
 def recargos_pendientes(con: sqlite3.Connection, al: date | None = None) -> list[RecargoPropuesto]:
     """Los recargos que tocan y todavía no se han puesto.
 
@@ -531,6 +550,7 @@ def recargos_pendientes(con: sqlite3.Connection, al: date | None = None) -> list
     return propuestos
 
 
+@remota
 def aplicar_recargos(con: sqlite3.Connection, por: Sesion | None, al: date | None = None) -> int:
     """Pone los recargos que tocan (ver `recargos_pendientes`). Devuelve cuántos puso.
 
@@ -555,7 +575,7 @@ def aplicar_recargos(con: sqlite3.Connection, por: Sesion | None, al: date | Non
                         (nuevo, m.id, p.nivel))
             total += p.monto
         registrar(con, sesion, "recargos por pago tardío",
-                  f"{len(nuevos)} recargo{'s' if len(nuevos) != 1 else ''} por {formato(total)}")
+                  f"{cuenta(len(nuevos), 'recargo')} por {formato(total)}")
         return len(nuevos)
 
 
@@ -568,6 +588,7 @@ class SaldoInicial:
     pagado: int      # centavos que ya había pagado antes de usar el sistema (0 = lo debe completo)
 
 
+@remota
 def propuestas_saldos(con: sqlite3.Connection, jugador_id: int) -> list[Propuesta]:
     """Los meses del año (desde su alta hasta el mes actual) y la inscripción del año, para capturar qué pagó."""
     j = obtener_jugador(con, jugador_id)
@@ -585,6 +606,7 @@ def propuestas_saldos(con: sqlite3.Connection, jugador_id: int) -> list[Propuest
     return lista
 
 
+@remota
 def capturar_saldos(con: sqlite3.Connection, por: Sesion | None, jugador_id: int,
                     filas: list[SaldoInicial]) -> int:
     """Crea los cargos de los meses capturados con lo que ya se había pagado. Solo administradores."""

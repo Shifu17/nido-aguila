@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, Q
                                QScrollArea, QStackedWidget, QTableWidget, QVBoxLayout, QWidget)
 
 from nido_aguila.paleta import AZUL_OSCURO, NARANJA, ROJO, SUAVE, VERDE
+from nido_aguila.red.remota import es_remota
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios import avisos, comunicados, ficha_medica, inventario, respaldo, resumen
 from nido_aguila.servicios.ajustes import leer_general
@@ -386,7 +387,7 @@ class PaginaInicio(QWidget):
                              "hasta generarlas no aparecen en los adeudos ni se pueden cobrar.", "alta")
         else:
             self.aviso.poner("", "alta")
-        texto_respaldo = respaldo.aviso_usb(self.con, al) if self.sesion.es_admin else ""
+        texto_respaldo = respaldo.aviso_usb(self.con, al) if self.sesion.es_admin and not es_remota(self.con) else ""
         self.aviso_respaldo.poner(texto_respaldo, "media")
         self._cumpleanos(al)
         bajas = resumen.bajas_con_adeudo(self.con)

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios import avisos
 from nido_aguila.servicios.ajustes import leer_general
 from nido_aguila.servicios.errores import ErrorUsuario
@@ -54,6 +55,7 @@ def _en_anio(nacimiento: date, anio: int) -> date:
         return date(anio, 2, 28)
 
 
+@remota
 def cumpleanos(con: sqlite3.Connection, al: date | None = None, dias: int = DIAS_PROXIMOS,
                pasados: int = DIAS_PASADOS) -> list[Cumple]:
     """Jugadores activos que cumplen años de `pasados` días antes a `dias` días después, por fecha."""
@@ -79,6 +81,7 @@ def cumpleanos(con: sqlite3.Connection, al: date | None = None, dias: int = DIAS
     return sorted(lista, key=lambda c: (c.fecha, c.jugador))
 
 
+@remota
 def felicitacion(con: sqlite3.Connection, c: Cumple, destino: str) -> str:
     """El mensaje de la plantilla «al tutor» o «al grupo». La del grupo no puede decir edad ni tutor."""
     tipo = f"cumple_{destino}"
@@ -87,6 +90,7 @@ def felicitacion(con: sqlite3.Connection, c: Cumple, destino: str) -> str:
     return avisos.rellenar(avisos.leer_plantillas(con)[tipo], {v: todos[v] for v in avisos.VARIABLES_DE[tipo]})
 
 
+@remota
 def enlace_grupo(con: sqlite3.Connection) -> str:
     grupo = leer_general(con).grupo_whatsapp
     if not grupo:
@@ -119,16 +123,19 @@ def _registrar(con: sqlite3.Connection, por: Sesion | None, tipo: str, destino: 
                            (ahora(), tipo, destino, jugador_id, validar_mensaje(texto), por.id)).lastrowid or 0
 
 
+@remota
 def registrar_general(con: sqlite3.Connection, por: Sesion | None, texto: str) -> int:
     """Anota que se copió el mensaje y se abrió el grupo (si se envió de verdad no se puede saber)."""
     return _registrar(con, por, "general", "grupo", None, texto)
 
 
+@remota
 def registrar_felicitacion(con: sqlite3.Connection, por: Sesion | None, c: Cumple, destino: str, texto: str) -> int:
     validar_felicitacion(c, destino)
     return _registrar(con, por, "cumpleanos", destino, c.jugador_id, texto)
 
 
+@remota
 def al_grupo(con: sqlite3.Connection, limite: int = 200) -> list[Comunicado]:
     """Lo que se mandó al grupo, de lo más nuevo a lo más viejo."""
     return [Comunicado(f["id"], f["fecha"], f["tipo"], f["mensaje"], f["quien"]) for f in con.execute(

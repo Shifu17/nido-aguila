@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from urllib.parse import quote
 
 from nido_aguila.datos.conexion import transaccion
+from nido_aguila.red.remota import remota
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios import resumen
 from nido_aguila.servicios.ajustes import leer_general, leer_recargos, texto_recargos
@@ -115,6 +116,7 @@ def _validar_tipo(tipo: str) -> str:
     return tipo
 
 
+@remota
 def leer_plantillas(con: sqlite3.Connection) -> dict[str, str]:
     guardadas = {f["clave"]: f["valor"] for f in con.execute(
         "SELECT clave, valor FROM ajustes WHERE clave LIKE 'plantilla_%'")}
@@ -138,6 +140,7 @@ def validar_plantilla(texto: str, tipo: str = "recordatorio") -> str:
     return texto
 
 
+@remota
 def guardar_plantilla(con: sqlite3.Connection, por: Sesion | None, tipo: str, texto: str) -> str:
     requiere_admin(por)
     if tipo not in TIPOS_PLANTILLA:
@@ -178,6 +181,7 @@ def detalle(a: Aviso) -> str:
     return "\n".join(renglones)
 
 
+@remota
 def valores(con: sqlite3.Connection, a: Aviso) -> dict[str, str]:
     club = leer_general(con)
     return {"tutor": a.tutor, "nombre": _primer_nombre(a.tutor), "club": club.club_nombre,
@@ -193,11 +197,13 @@ def _regla_recargos(con: sqlite3.Connection) -> str:
     return "Recuerde: " + texto_recargos(r, leer_general(con).dia_vencimiento)
 
 
+@remota
 def mensaje(con: sqlite3.Connection, a: Aviso, plantilla: str | None = None) -> str:
     plantilla = leer_plantillas(con)[a.tipo] if plantilla is None else plantilla
     return rellenar(plantilla, valores(con, a))
 
 
+@remota
 def ejemplo(con: sqlite3.Connection, tipo: str, plantilla: str) -> str:
     """El mensaje con una familia inventada, para ver cómo queda una plantilla antes de guardarla."""
     if tipo not in TIPOS:                            # felicitación de cumpleaños
@@ -228,6 +234,7 @@ def _ultimos(con: sqlite3.Connection, tipo: str) -> dict[int, str]:
         "SELECT tutor_id, MAX(fecha) FROM avisos WHERE tipo=? GROUP BY tutor_id", (tipo,))}
 
 
+@remota
 def pendientes(con: sqlite3.Connection, tipo: str, al: date | None = None,
                dias: int | None = None) -> list[Aviso]:
     """Familias a las que les toca el aviso, con sus cargos.
@@ -262,10 +269,12 @@ def pendientes(con: sqlite3.Connection, tipo: str, al: date | None = None,
     return sorted(resultado, key=lambda a: (a.vence, a.tutor))
 
 
+@remota
 def aviso_de(con: sqlite3.Connection, tipo: str, tutor_id: int, al: date | None = None) -> Aviso | None:
     return next((a for a in pendientes(con, tipo, al) if a.tutor_id == tutor_id), None)
 
 
+@remota
 def registrar_aviso(con: sqlite3.Connection, por: Sesion | None, a: Aviso, texto: str) -> int:
     """Anota que se abrió WhatsApp con el mensaje para esa familia (lo que se envió de verdad no se puede saber)."""
     if por is None:
@@ -279,6 +288,7 @@ def registrar_aviso(con: sqlite3.Connection, por: Sesion | None, a: Aviso, texto
             (ahora(), a.tutor_id, a.tipo, a.telefono, a.total, texto.strip(), por.id)).lastrowid or 0
 
 
+@remota
 def historial(con: sqlite3.Connection, desde: date | None = None, hasta: date | None = None,
               tutor_id: int | None = None) -> list[AvisoEnviado]:
     """Avisos abiertos, del más nuevo al más viejo."""

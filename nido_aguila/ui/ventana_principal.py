@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLineEdit, QMa
 from nido_aguila import __version__
 from nido_aguila.paleta import AMARILLO, MARINO, MENU_GRUPO, MENU_TEXTO
 from nido_aguila.recursos import ruta
+from nido_aguila.red.remota import es_remota
 from nido_aguila.servicios import ajustes, respaldo, usuarios
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.ajustes import DialogoClave, PaginaAjustes
@@ -102,10 +103,11 @@ class VentanaPrincipal(QMainWindow):
         self.temas[self.busqueda] = "inicio"
         if sesion.es_admin:                          # carga, respaldos y ajustes: solo administradores
             self._grupo_menu(menu, "Sistema")
-            self.carga = PaginaCarga(con, sesion)
-            self._seccion(menu, "carga", "Carga masiva", self.carga, "file-spreadsheet")
-            self.respaldos = PaginaRespaldos(con, sesion, self._despues_de_restaurar)
-            self._seccion(menu, "respaldos", "Respaldos", self.respaldos, "hard-drive")
+            if not es_remota(con):                   # en la segunda PC: se hacen en la principal
+                self.carga = PaginaCarga(con, sesion)
+                self._seccion(menu, "carga", "Carga masiva", self.carga, "file-spreadsheet")
+                self.respaldos = PaginaRespaldos(con, sesion, self._despues_de_restaurar)
+                self._seccion(menu, "respaldos", "Respaldos", self.respaldos, "hard-drive")
             self.ajustes = PaginaAjustes(con, sesion)
             self._seccion(menu, "ajustes", "Ajustes", self.ajustes, "settings")
         menu.addStretch()
@@ -132,7 +134,8 @@ class VentanaPrincipal(QMainWindow):
         # Si conectan la USB del club con el programa abierto, se le copian los respaldos que falten.
         self.reloj_usb = QTimer(self)
         self.reloj_usb.timeout.connect(self._copiar_a_usb)
-        self.reloj_usb.start(2 * 60 * 1000)
+        if not es_remota(con):
+            self.reloj_usb.start(2 * 60 * 1000)
 
     def _grupo_menu(self, menu: QVBoxLayout, texto: str) -> None:
         if self.botones:

@@ -9,6 +9,7 @@ La regla deja entrar solo al programa instalado, solo por el puerto del servidor
 """
 from __future__ import annotations
 
+import ctypes
 import subprocess
 import sys
 from pathlib import Path
@@ -28,14 +29,24 @@ def programa() -> Path:
     return Path(sys.executable).resolve()
 
 
+def _sistema() -> Path:
+    """La carpeta System32, preguntada a Windows: lo que corre como administrador no se busca en el PATH."""
+    ruta = ctypes.create_unicode_buffer(260)
+    ctypes.windll.kernel32.GetSystemDirectoryW(ruta, len(ruta))
+    return Path(ruta.value)
+
+
 def orden_regla(exe: Path, puerto: int = PUERTO) -> str:
     """Lo que corre como administrador (argumentos de cmd.exe), con comillas: el nombre y la ruta llevan espacios.
 
     Primero quita las reglas que ya tenga el programa: si alguien canceló el aviso propio de Windows («¿Permitir que
     esta aplicación se comunique?»), quedó una que bloquea, y en el Firewall bloquear le gana a permitir.
     """
-    return (f'/c netsh advfirewall firewall delete rule name=all dir=in program="{exe}"'
-            f' & netsh advfirewall firewall add rule name="{NOMBRE_REGLA}" dir=in action=allow program="{exe}"'
+    if any(c in str(exe) for c in '%"\r\n'):       # entre comillas, lo único que cmd.exe todavía interpreta
+        raise ValueError(f"No se puede dar permiso a un programa en esta carpeta: {exe}")
+    netsh = _sistema() / "netsh.exe"
+    return (f'/d /c {netsh} advfirewall firewall delete rule name=all dir=in program="{exe}"'
+            f' & {netsh} advfirewall firewall add rule name="{NOMBRE_REGLA}" dir=in action=allow program="{exe}"'
             f' protocol=TCP localport={puerto} remoteip=localsubnet profile=any enable=yes')
 
 
@@ -56,8 +67,11 @@ def pedir_permiso() -> bool:
     if not aplica():
         return True
     # Un solo texto: con una lista, Start-Process junta los argumentos sin comillas y netsh rechaza la regla.
-    argumentos = orden_regla(programa()).replace("'", "''")
-    orden = (f"$p = Start-Process -FilePath cmd.exe -ArgumentList '{argumentos}' -Verb RunAs -WindowStyle Hidden -Wait "
+    try:
+        argumentos = orden_regla(programa()).replace("'", "''")
+    except ValueError:
+        return False
+    orden = (f"$p = Start-Process -FilePath '{_sistema() / 'cmd.exe'}' -ArgumentList '{argumentos}' -Verb RunAs -WindowStyle Hidden -Wait "
              "-PassThru; exit $p.ExitCode")
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", orden], capture_output=True,

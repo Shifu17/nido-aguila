@@ -16,7 +16,7 @@ from nido_aguila.red.cliente import (ConexionRemota, ErrorEquipo, Vinculo, empar
 from nido_aguila.red.remota import es_remota
 from nido_aguila.recursos import ruta
 from nido_aguila.ui.estilos import QSS
-from nido_aguila.servicios import actualizador, ajustes, documentos, respaldo, usuarios
+from nido_aguila.servicios import actualizador, ajustes, documentos, respaldo, tiempo, usuarios
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.ui.login import pedir_sesion
@@ -56,6 +56,7 @@ def main() -> int:
 
 def _principal(app: QApplication, buscar: bool = True) -> int | None:
     """La PC que guarda los datos. None: la enlazaron a otra principal desde «Ajustes» → «Computadoras»."""
+    tiempo.ajustar_reloj(None)      # si venía de estar enlazada, ya no usa la hora de la otra (folios y recargos)
     try:
         con = abrir()
     except ErrorBase as e:

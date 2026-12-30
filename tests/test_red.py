@@ -4,7 +4,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -17,7 +17,7 @@ from nido_aguila.red.cliente import ConexionRemota, ErrorConexion, ErrorEquipo, 
 from nido_aguila.red.remota import REGISTRO
 from nido_aguila.red.servidor import Peticion, Servidor
 from nido_aguila.servicios import cargos as cg
-from nido_aguila.servicios import cobros, jugadores, reportes, usuarios
+from nido_aguila.servicios import cobros, jugadores, reportes, tiempo, usuarios
 from nido_aguila.servicios.errores import ErrorPermiso, ErrorUsuario
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -623,6 +623,7 @@ def test_cambia_de_modo_sin_cerrar_el_programa(monkeypatch, qapp, tmp_path):
 
     def entrar(con):
         if len(pasos) == 2:
+            assert abs(tiempo.momento() - datetime.now()) < timedelta(seconds=2)    # otra vez su propio reloj
             return None                                         # al volver, cierran en la entrada
         return usuarios.iniciar_sesion(con, "eva", "secreta1")
 
@@ -638,6 +639,7 @@ def test_cambia_de_modo_sin_cerrar_el_programa(monkeypatch, qapp, tmp_path):
 
     def sin_principal(self) -> int:
         pasos.append("enlazada")
+        tiempo.ajustar_reloj(datetime.now() + timedelta(days=400))      # la principal tenía otra fecha
         self.eleccion = self.PRINCIPAL
         return 1
     import nido_aguila.ui.red as ui_red
@@ -699,6 +701,9 @@ def test_regla_del_firewall_solo_para_el_programa_y_la_red_local(monkeypatch):
     assert f'name="{firewall.NOMBRE_REGLA}"' in agregar and f'program="{exe}"' in agregar
     assert "dir=in" in agregar and "action=allow" in agregar and "protocol=TCP" in agregar
     assert "remoteip=localsubnet" in agregar and f"localport={firewall.PUERTO}" in agregar
+    assert quitar.lower().startswith(r"/d /c c:\windows\system32\netsh.exe ") and "netsh.exe adv" in agregar   # sin PATH
+    with pytest.raises(ValueError):
+        firewall.orden_regla(Path(r"C:\%TEMP%\NidoAguila.exe"))
     assert firewall.hay_regla() and firewall.pedir_permiso()      # en desarrollo (python.exe) no se toca
 
     monkeypatch.setattr(firewall, "aplica", lambda: True)

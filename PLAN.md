@@ -177,7 +177,7 @@ Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»
   - **Guía** (`docs/GUIA.md`, sección 8 «Dos computadoras al mismo tiempo», y «La primera vez») y ayuda («Ajustes» y «Si algo pasa»).
 - **Corrección (29 dic 2026):** el permiso del Firewall nunca quedaba: `Start-Process` pasaba la regla sin comillas, `netsh` la rechazaba por los espacios del nombre y el programa decía «Windows no dio el permiso» aunque dijeran «Sí». Ahora va con comillas y antes quita las reglas que ya tenga el programa (una que bloquee le gana al permiso).
 - **Principal o enlazada desde Ajustes (29 dic 2026, pedido por Saul):** «Computadoras» dice cómo se usa esta PC y permite cambiarlo («Enlazar a otra principal…» / «Usar como principal…») sin reinstalar; vuelve a la entrada en el nuevo modo. También se puede salir desde «No hay conexión con la computadora principal». Los datos locales se conservan. La pregunta de la primera vez sigue.
-- **Pendiente:** crear de verdad la regla del Firewall con la ventana de administrador; prueba en dos PC reales, por cable y por wifi, incluido apagar la principal con la segunda trabajando; capacitación. **Publicada como versión 1.5.0** el 29 dic 2026 (Release v1.5.0 con instalador y `.sha256`; antes se abrió el programa armado y atendió por TLS 1.3).
+- **Pendiente:** (Saul probó la 1.7.1 con el permiso de Windows y las dos computadoras, y salió bien; publicada el 29 dic 2026.) Falta en el club: prueba en dos PC reales, por cable y por wifi, incluido apagar la principal con la segunda trabajando; capacitación. **Publicada como versión 1.5.0** el 29 dic 2026 (Release v1.5.0 con instalador y `.sha256`; antes se abrió el programa armado y atendió por TLS 1.3).
 
 ### Se acepta cuando
 

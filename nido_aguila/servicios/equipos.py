@@ -70,6 +70,15 @@ def anotar_uso(con: sqlite3.Connection, equipo: Equipo) -> None:
         con.execute("UPDATE equipos SET ultimo_uso=? WHERE id=?", (ahora(), equipo.id))
 
 
+def marca_cambios(con: sqlite3.Connection) -> str:
+    """Cambia cada vez que alguien guarda algo, en cualquiera de las dos PC: así la otra sabe que debe volver a leer.
+
+    Casi todo queda en la bitácora; los avisos y los préstamos se guardan sin ella y se miran aparte."""
+    f = con.execute("SELECT (SELECT MAX(id) FROM bitacora), (SELECT MAX(id) FROM avisos),"
+                    " (SELECT MAX(id) FROM prestamos), (SELECT MAX(id) FROM movimientos_inventario)").fetchone()
+    return "-".join(str(x or 0) for x in f)
+
+
 def listar_equipos(con: sqlite3.Connection) -> list[Equipo]:
     return [_equipo(f) for f in con.execute("SELECT * FROM equipos ORDER BY desvinculado IS NOT NULL, id DESC")]
 

@@ -395,3 +395,6 @@ class PaginaUtileria(QWidget):
         self.pestanas.addTab(self.articulos, "Artículos")
         self.pestanas.addTab(self.prestamos, "Préstamos")
         caja.addWidget(self.pestanas, 1)
+
+    def al_dia(self) -> None:
+        (self.articulos if self.pestanas.currentWidget() is self.articulos else self.prestamos).cargar()

@@ -47,6 +47,8 @@ RUTA_LLAMAR = "/llamar"
 RUTA_EMPAREJAR = "/emparejar"
 MAXIMO_CUERPO = 16 * 1024 * 1024            # un escaneo de 10 MB, en base64
 SALIR = "red.salir"
+MARCA = "red.marca"                       # ¿cambió algo? (`equipos.marca_cambios`); no necesita sesión
+SEGUNDOS_OCIO = 120                       # una conexión abierta sin usarse se cierra
 HORAS_SESION = 8
 INTENTOS_ENTRAR = 5
 MINUTOS_BLOQUEO = 10
@@ -105,7 +107,21 @@ class _ServidorTLS(ThreadingHTTPServer):
     def __init__(self, direccion: tuple[str, int], manejador: type[BaseHTTPRequestHandler],
                  tls: ssl.SSLContext) -> None:
         self.tls = tls
+        self._abiertas: set[socket.socket] = set()
+        self._candado = threading.Lock()
         super().__init__(direccion, manejador)
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        registro.debug("Se cortó la conexión con %s", client_address, exc_info=True)
+
+    def cerrar_conexiones(self) -> None:
+        """Las que siguen abiertas entre una petición y otra (al apagar el servidor)."""
+        with self._candado:
+            for s in self._abiertas:
+                try:
+                    socket.socket.shutdown(s, socket.SHUT_RDWR)     # sin pasar por TLS: la usa otro hilo
+                except OSError:
+                    pass
 
     def finish_request(self, request: Any, client_address: Any) -> None:
         assert isinstance(request, socket.socket)
@@ -114,9 +130,13 @@ class _ServidorTLS(ThreadingHTTPServer):
             cifrado = self.tls.wrap_socket(request, server_side=True)
         except (ssl.SSLError, OSError):
             return
+        with self._candado:
+            self._abiertas.add(cifrado)
         try:
             self.RequestHandlerClass(cifrado, client_address, self)
         finally:
+            with self._candado:
+                self._abiertas.discard(cifrado)
             try:
                 cifrado.close()
             except OSError:
@@ -152,6 +172,7 @@ class Servidor:
         self._http.server_close()
         self._trabajo.submit(self._cerrar).result()
         self._trabajo.shutdown()
+        self._http.cerrar_conexiones()
 
     def cerrar_sesiones(self) -> None:
         """Después de restaurar un respaldo: la segunda PC tiene que volver a entrar."""
@@ -255,6 +276,8 @@ class Servidor:
             return error("ErrorEquipo", "Esta computadora ya no está emparejada con la principal. Emparéjala otra "
                                         "vez con un código nuevo.")
         equipos.anotar_uso(con, equipo)
+        if p.funcion == MARCA:
+            return {"ok": equipos.marca_cambios(con)}
         if p.funcion == SALIR:
             t = self._tokens.get(p.token or "")
             if t is not None and t.equipo_id == equipo.id:
@@ -328,6 +351,9 @@ class Servidor:
 
         class Manejador(BaseHTTPRequestHandler):
             server_version = "NidoAguila"
+            protocol_version = "HTTP/1.1"           # la conexión se queda abierta: saludar por TLS cada vez es lento
+            timeout = SEGUNDOS_OCIO
+            disable_nagle_algorithm = True
 
             def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 (nombre de http.server)
                 registro.debug(format, *args)
@@ -343,6 +369,7 @@ class Servidor:
 
             def do_POST(self) -> None:  # noqa: N802 (nombre de http.server)
                 if self.path not in (RUTA_LLAMAR, RUTA_EMPAREJAR):
+                    self.close_connection = True
                     self._responder(404, error("ErrorUsuario", "Ruta desconocida"))
                     return
                 try:

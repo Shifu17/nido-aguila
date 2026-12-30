@@ -11,6 +11,8 @@ import json
 import secrets
 import socket
 import sqlite3
+import ssl
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -24,7 +26,7 @@ from nido_aguila.datos.conexion import carpeta_datos
 from nido_aguila.red import seguridad
 from nido_aguila.red.codec import codificar, decodificar
 from nido_aguila.red.remota import Remota
-from nido_aguila.red.servidor import PUERTO, RUTA_EMPAREJAR, RUTA_LLAMAR, SALIR
+from nido_aguila.red.servidor import MARCA, PUERTO, RUTA_EMPAREJAR, RUTA_LLAMAR, SALIR
 from nido_aguila.servicios import tiempo
 from nido_aguila.servicios.errores import ErrorPermiso, ErrorUsuario
 
@@ -33,6 +35,7 @@ SIN_CONEXION = ("No hay conexión con la computadora principal. Revisa que esté
 OTRA_PC = ("La computadora que contestó no es la principal con la que se emparejó esta. Por seguridad no se mandó "
            "nada. Si cambiaron la computadora principal, vuelve a emparejar esta con un código nuevo.")
 INTENTOS = 3
+SEGUNDOS_OCIO = 60          # más que esto sin usarse: se abre otra (menos que el límite del servidor)
 
 
 class ErrorConexion(ErrorUsuario):
@@ -143,24 +146,69 @@ def emparejar(direccion: str, codigo: str, nombre: str | None = None, limite: fl
     return v
 
 
-def responde(vinculo: Vinculo, limite: float = 4) -> bool:
-    """Si la principal contesta (para el aviso de conexión perdida). No usa la sesión ni cambia nada."""
-    cuerpo = json.dumps({"funcion": "usuarios.hay_usuarios", "args": codificar(()), "kwargs": codificar({}),
+class Canal:
+    """Una conexión con la principal que se queda abierta entre peticiones (saludar por TLS cada vez es lento)."""
+
+    def __init__(self) -> None:
+        self._c: http.client.HTTPSConnection | None = None
+        self._vinculo: Vinculo | None = None
+        self._usado = 0.0
+        self._candado = threading.Lock()
+
+    def cerrar(self) -> None:
+        with self._candado:
+            self._cerrar()
+
+    def _cerrar(self) -> None:
+        if self._c is not None:
+            self._c.close()
+            self._c = None
+
+    def pedir(self, vinculo: Vinculo, cuerpo: bytes, limite: float) -> dict[str, Any]:
+        """Lanza OSError, HTTPException o ValueError si no se pudo, y ErrorEquipo si contesta otra computadora."""
+        with self._candado:
+            if (self._c is not None and self._c.sock is not None and vinculo == self._vinculo
+                    and time.monotonic() - self._usado < SEGUNDOS_OCIO):
+                try:
+                    return self._mandar(self._c, vinculo, cuerpo, limite)
+                except (ConnectionError, ssl.SSLError):
+                    pass            # la principal la había cerrado: se abre otra y se manda lo mismo
+            self._cerrar()
+            c, huella = _conectar(vinculo.host, vinculo.puerto, limite)
+            if not secrets.compare_digest(huella, vinculo.huella):
+                c.close()
+                raise ErrorEquipo(OTRA_PC)
+            c.auto_open = 0         # que nunca se reconecte sola: se saltaría la revisión de la huella
+            self._c, self._vinculo = c, vinculo
+            return self._mandar(c, vinculo, cuerpo, limite)
+
+    def _mandar(self, c: http.client.HTTPSConnection, vinculo: Vinculo, cuerpo: bytes,
+                limite: float) -> dict[str, Any]:
+        try:
+            assert c.sock is not None
+            c.sock.settimeout(limite)
+            respuesta = _post(c, RUTA_LLAMAR, cuerpo, {"X-Nido-Equipo": vinculo.secreto})
+        except BaseException:
+            self._cerrar()          # quedó a medias: no se puede volver a usar
+            raise
+        self._usado = time.monotonic()
+        return respuesta
+
+
+def leer_marca(canal: Canal, vinculo: Vinculo, limite: float = 4) -> str | None:
+    """La marca de cambios de la principal (`equipos.marca_cambios`); None si no contesta. No usa la sesión."""
+    cuerpo = json.dumps({"funcion": MARCA, "args": codificar(()), "kwargs": codificar({}),
                          "token": None, "op": uuid.uuid4().hex}).encode("utf-8")
     try:
-        c, huella = _conectar(vinculo.host, vinculo.puerto, limite)
-        try:
-            if not secrets.compare_digest(huella, vinculo.huella):
-                return False
-            return "ok" in _post(c, RUTA_LLAMAR, cuerpo, {"X-Nido-Equipo": vinculo.secreto})
-        finally:
-            c.close()
-    except (OSError, http.client.HTTPException, ValueError):
-        return False
+        respuesta = canal.pedir(vinculo, cuerpo, limite)
+    except (OSError, http.client.HTTPException, ValueError, ErrorEquipo):
+        return None
+    return str(respuesta["ok"]) if "ok" in respuesta else None
 
 
 class ConexionRemota(Remota):
     vinculo: Vinculo
+    canal: Canal
     limite: float
     token: str | None
     sin_conexion: bool                                 # lo pone el aviso de conexión: no se reintenta en vano
@@ -170,6 +218,7 @@ class ConexionRemota(Remota):
     def conectar(cls, vinculo: Vinculo, limite: float = 15) -> ConexionRemota:
         con = sqlite3.connect(":memory:", factory=cls, check_same_thread=False)
         con.vinculo, con.limite, con.token, con.archivos = vinculo, limite, None, {}
+        con.canal = Canal()
         con.sin_conexion, con.al_perder_sesion = False, None
         return con
 
@@ -178,6 +227,10 @@ class ConexionRemota(Remota):
         host, puerto = separar_direccion(direccion)
         self.vinculo = replace(self.vinculo, host=host, puerto=puerto)
         guardar_vinculo(self.vinculo)
+
+    def close(self) -> None:
+        self.canal.cerrar()
+        super().close()
 
     @property
     def host(self) -> str:
@@ -200,7 +253,7 @@ class ConexionRemota(Remota):
         intentos = 1 if self.sin_conexion else INTENTOS
         for intento in range(intentos):
             try:
-                respuesta = self._enviar(cuerpo, 4 if self.sin_conexion else self.limite)
+                respuesta = self.canal.pedir(self.vinculo, cuerpo, 4 if self.sin_conexion else self.limite)
                 break
             except (OSError, http.client.HTTPException, ValueError):
                 if intento == intentos - 1:
@@ -221,12 +274,3 @@ class ConexionRemota(Remota):
         if "token" in respuesta:
             self.token = str(respuesta["token"])
         return decodificar(respuesta.get("ok"))
-
-    def _enviar(self, cuerpo: bytes, limite: float) -> dict[str, Any]:
-        c, huella = _conectar(self.vinculo.host, self.vinculo.puerto, limite)
-        try:
-            if not secrets.compare_digest(huella, self.vinculo.huella):
-                raise ErrorEquipo(OTRA_PC)
-            return _post(c, RUTA_LLAMAR, cuerpo, {"X-Nido-Equipo": self.vinculo.secreto})
-        finally:
-            c.close()

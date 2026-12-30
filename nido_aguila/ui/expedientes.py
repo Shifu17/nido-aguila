@@ -276,6 +276,10 @@ class PaginaDocumentos(QWidget):
         f = dato_seleccionado(self.tabla)
         self.panel.poner(f if isinstance(f, FilaJugador) else None)
 
+    def al_dia(self) -> None:
+        self.cargar()
+        self.panel.cargar()
+
     def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
         self.cargar_categorias()
         self.cargar()

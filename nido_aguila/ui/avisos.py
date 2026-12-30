@@ -724,6 +724,17 @@ class PaginaAvisos(QWidget):
         elif w is self.cumpleanos:
             self.cumpleanos.cargar()
 
+    def al_dia(self) -> None:
+        """La otra computadora cambió algo. Un mensaje que ya se está cambiando a mano no se toca."""
+        w = self.pestanas.currentWidget()
+        if w is self.enviar and not self.enviar.editor.texto.document().isModified():
+            cg.aplicar_recargos(self.enviar.con, self.enviar.sesion)
+            self.enviar.cargar()
+        elif w is self.general:
+            self.general.cargar()
+        elif w is self.cumpleanos and not self.cumpleanos.texto.document().isModified():
+            self.cumpleanos.cargar()
+
     def mostrar(self, tipo: str) -> None:
         self.pestanas.setCurrentWidget(self.enviar)
         self.enviar.poner_tipo(tipo)

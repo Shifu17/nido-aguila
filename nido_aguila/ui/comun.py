@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -474,6 +475,39 @@ def dato_seleccionado(t: QTableWidget) -> object | None:
         return None
     item = t.item(fila, 0)
     return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+
+def _clave_renglon(t: QTableWidget, fila: int) -> object:
+    """De quién es ese renglón, para volver a encontrarlo después de recargar la tabla."""
+    item = t.item(fila, 0)
+    dato = item.data(Qt.ItemDataRole.UserRole) if item else None
+    ids = (getattr(dato, "id", None), getattr(getattr(dato, "jugador", None), "id", None),
+           getattr(dato, "jugador_id", None), getattr(dato, "tutor_id", None))
+    propio = next((x for x in ids if x is not None), None)
+    if propio is not None:
+        return type(dato).__name__, getattr(dato, "tipo", None), propio
+    return tuple(c.text() if (c := t.item(fila, col)) else "" for col in range(t.columnCount()))
+
+
+@contextmanager
+def conservar_tablas(pagina: QWidget) -> Iterator[None]:
+    """Al recargar una pantalla sola, cada tabla se queda con el mismo renglón elegido y en el mismo lugar.
+
+    Sin esto la selección se queda en el número de renglón: si llegó uno nuevo arriba, «Cancelar» actuaría sobre otro.
+    """
+    antes = [(t, _clave_renglon(t, t.currentRow()) if t.currentRow() >= 0 else None, t.verticalScrollBar().value())
+             for t in pagina.findChildren(Tabla)]
+    try:
+        yield
+    finally:
+        for t, clave, lugar in antes:
+            if clave is not None:
+                fila = next((f for f in range(t.rowCount()) if _clave_renglon(t, f) == clave), -1)
+                if fila != t.currentRow():
+                    t.clearSelection()
+                    t.setCurrentCell(fila, 0 if fila >= 0 else -1)
+            t.verticalScrollBar().setValue(lugar)
+            QTimer.singleShot(0, t, lambda t=t, lugar=lugar: t.verticalScrollBar().setValue(lugar))  # ya ordenada
 
 
 def segun_seleccion(t: QTableWidget, *botones: QPushButton,

@@ -824,6 +824,9 @@ class PaginaJugadores(QWidget):
         self.jugadores.cargar()
         self.tutores.cargar()
 
+    def al_dia(self) -> None:
+        self.recargar()
+
     def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
         # Las categorías pudieron cambiar en Ajustes.
         self.jugadores.cargar_categorias()

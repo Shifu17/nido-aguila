@@ -737,3 +737,125 @@ def test_si_windows_no_da_el_permiso_la_pestana_lo_dice(con, admin, qapp, sin_at
     hay["regla"] = True                                          # ahora sí dijeron «Sí»
     p._dar_permiso()
     assert p.marco_permiso.isHidden() and len(fallas) == 1
+
+
+# --- al día con lo que hace la otra computadora ------------------------------------------------------------------
+
+def test_la_conexion_se_reutiliza_y_se_repone_sola(vinculo, servidor, admin, monkeypatch):
+    abiertas: list[int] = []
+    original = cliente._conectar
+    monkeypatch.setattr(cliente, "_conectar", lambda *a: (abiertas.append(1), original(*a))[1])
+    remota = _remota(vinculo)
+    usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    for _ in range(5):
+        jugadores.buscar_jugadores(remota)
+    assert len(abiertas) == 1
+    servidor._http.cerrar_conexiones()                  # se cortó: la siguiente consulta abre otra sin avisar
+    assert jugadores.buscar_jugadores(remota) == []
+    assert len(abiertas) == 2
+    remota.close()
+
+
+def test_la_conexion_repuesta_revisa_otra_vez_la_huella(vinculo, servidor, admin, tmp_path):
+    impostora = Servidor(tmp_path / "club.db", host="127.0.0.1", puerto=0, carpeta_red=tmp_path / "otra").iniciar()
+    try:
+        remota = _remota(vinculo)
+        usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+        remota.cambiar_direccion(f"127.0.0.1:{impostora.puerto}")
+        with pytest.raises(ErrorEquipo, match="no es la principal"):
+            jugadores.buscar_jugadores(remota)
+    finally:
+        impostora.detener()
+
+
+def test_apagado_el_servidor_no_sigue_atendiendo_por_la_conexion_abierta(vinculo, servidor, admin, monkeypatch):
+    monkeypatch.setattr(cliente.time, "sleep", lambda _s: None)
+    remota = ConexionRemota.conectar(vinculo, limite=2)
+    usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    servidor.detener()
+    with pytest.raises(ErrorConexion):
+        jugadores.buscar_jugadores(remota)
+    servidor.detener = lambda: None         # el fixture lo vuelve a detener: que no truene
+
+
+def test_la_marca_cambia_solo_si_alguien_guarda(con, vinculo, admin, familia):
+    canal = cliente.Canal()
+    antes = cliente.leer_marca(canal, vinculo)
+    assert antes is not None and cliente.leer_marca(canal, vinculo) == antes
+    cobros.cobrar(con, admin, familia["tutor"], {familia["mensualidad"]: 100}, "efectivo")
+    despues = cliente.leer_marca(canal, vinculo)
+    assert despues != antes
+    articulo = con.execute("INSERT INTO articulos (nombre, minimo, creado) VALUES ('Balón', 0, ?)", (AHORA,)).lastrowid
+    con.execute("INSERT INTO prestamos (articulo_id, cantidad, a_quien, fecha, usuario_id) VALUES (?,1,'Profe',?,?)",
+                (articulo, AHORA, admin.id))            # los préstamos no pasan por la bitácora
+    assert cliente.leer_marca(canal, vinculo) != despues
+    canal.cerrar()
+
+
+def _esperar(qapp, listo, segundos: float = 10) -> None:
+    import time
+    limite = time.monotonic() + segundos
+    while not listo() and time.monotonic() < limite:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert listo()
+
+
+def test_la_segunda_pc_ve_sola_lo_que_cobra_la_principal(con, vinculo, admin, familia, qapp):
+    from nido_aguila.ui.ventana_principal import VentanaPrincipal
+    remota = _remota(vinculo)
+    v = VentanaPrincipal(remota, usuarios.iniciar_sesion(remota, "oscar", "secreta1"))
+    v.show()
+    v.ver_recibos()
+    tabla = v.cobro.recibos.tabla
+    cobros.cobrar(con, admin, familia["tutor"], {familia["otro"]: 100}, "efectivo")
+    _esperar(qapp, lambda: tabla.rowCount() == 1)
+    tabla.selectRow(0)
+    cobros.cobrar(con, admin, familia["tutor"], {familia["otro"]: 100}, "efectivo")
+    _esperar(qapp, lambda: tabla.rowCount() == 2)
+    elegido = v.cobro.recibos._elegido()
+    assert elegido is not None and elegido.folio.startswith("0001")     # sigue elegido el mismo recibo
+    v.close()
+
+
+def test_la_principal_ve_sola_lo_que_cobra_la_segunda_pc(con, servidor, vinculo, admin, familia, qapp, monkeypatch):
+    from nido_aguila.red import atender
+    from nido_aguila.ui.ventana_principal import VentanaPrincipal
+    monkeypatch.setattr(atender, "_servidor", servidor)
+    v = VentanaPrincipal(con, admin)
+    v.show()
+    v.ver_recibos()
+    remota = _remota(vinculo)
+    otra = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    cobros.cobrar(remota, otra, familia["tutor"], {familia["otro"]: 100}, "efectivo")
+    _esperar(qapp, lambda: v.cobro.recibos.tabla.rowCount() == 1)
+    v.close()
+
+
+def test_al_ponerse_al_dia_no_se_pierde_un_cobro_a_medias(con, admin, familia, qapp):
+    from nido_aguila.ui.ventana_principal import VentanaPrincipal
+    v = VentanaPrincipal(con, admin)
+    v.show()
+    v.cobrar_a(familia["tutor"])
+    cobrar = v.cobro.cobrar
+    v._cambio_marca("a")
+    cobrar._poner(0, 12300)
+    escrito = cobrar.campo(0).text()
+    v._cambio_marca("b")
+    assert cobrar.campo(0).text() == escrito and cobrar.capturando()
+    cobrar._poner(0, 0)
+    cobros.cobrar(con, admin, familia["tutor"], {familia["mensualidad"]: 60000}, "efectivo")
+    v._cambio_marca("c")
+    assert familia["mensualidad"] not in [c.id for c in cobrar.adeudos]
+    v.close()
+
+
+def test_una_sola_falla_no_avisa_que_se_perdio_la_conexion(vinculo, qapp):
+    from nido_aguila.ui.red import VigilaConexion
+    vigila = VigilaConexion(_remota(vinculo))
+    vigila._recibir(None)
+    assert vigila.hay
+    vigila._recibir(None)
+    assert not vigila.hay
+    vigila._recibir("1-0-0-0")
+    assert vigila.hay

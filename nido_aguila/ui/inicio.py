@@ -383,6 +383,9 @@ class PaginaInicio(QWidget):
             except ErrorUsuario:
                 pass                    # sin conexión con la principal: lo dice la barra lateral
 
+    def al_dia(self) -> None:
+        self.cargar()
+
     def cargar(self) -> None:
         al = hoy()
         cg.aplicar_recargos(self.con, self.sesion, al)       # antes de sumar: ya cuentan en lo vencido

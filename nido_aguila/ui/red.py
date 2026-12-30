@@ -25,6 +25,9 @@ from nido_aguila.ui.comun import (Formulario, ajustar_columnas, aviso, barra, bo
 DONDE_CODIGO = "En la computadora principal, un administrador entra a «Ajustes», pestaña «Computadoras», y presiona «Generar código»."
 
 
+CADA_MS = 2_000             # cada cuánto se revisa si la otra computadora cambió algo
+
+
 def _cuando(texto: str | None) -> str:
     """'2026-12-29 15:08:12' → '29/12/2026 15:08'."""
     return f"{fecha_corta(texto)} {texto[11:16]}" if texto else "—"
@@ -147,30 +150,53 @@ def usar_como_principal(padre: QWidget | None) -> bool:
 # --- Aviso de conexión perdida ----------------------------------------------------------------------------------
 
 class VigilaConexion(QObject):
-    """En la segunda PC: cada 15 segundos revisa, en otro hilo, si la principal contesta."""
-    cambio = Signal(bool)
+    """En la segunda PC: cada 2 segundos pregunta a la principal, en otro hilo, si contesta y si cambió algo."""
+    cambio = Signal(bool)           # si hay conexión
+    marca = Signal(str)             # la marca de cambios de la principal
+    _leida = Signal(object)         # del hilo a la pantalla: la marca, o None si no contestó
 
     def __init__(self, con: ConexionRemota, padre: QObject | None = None) -> None:
         super().__init__(padre)
         self.con = con
         self.hay = True
+        self.canal = cliente.Canal()            # aparte del de las pantallas: no espera a que terminen
         self._revisando = False
+        self._fallas = 0
         self.reloj = QTimer(self)
         self.reloj.timeout.connect(self.revisar)
+        self._leida.connect(self._recibir)
         self.cambio.connect(self._anotar)
 
     def iniciar(self) -> None:
-        self.reloj.start(15_000)
+        self.reloj.start(CADA_MS)
 
     def revisar(self) -> None:
         if self._revisando:
             return
         self._revisando = True
         vinculo = self.con.vinculo
-        threading.Thread(target=lambda: self.cambio.emit(cliente.responde(vinculo)), daemon=True).start()
+
+        def preguntar() -> None:
+            marca = cliente.leer_marca(self.canal, vinculo)
+            try:
+                self._leida.emit(marca)
+            except RuntimeError:
+                pass                            # la ventana se cerró mientras contestaba
+
+        threading.Thread(target=preguntar, daemon=True).start()
+
+    def _recibir(self, marca: object) -> None:
+        self._revisando = False
+        if isinstance(marca, str):
+            self._fallas = 0
+            self.cambio.emit(True)
+            self.marca.emit(marca)
+            return
+        self._fallas += 1
+        if self._fallas >= 2:                   # una sola falla del WiFi no es perder la conexión
+            self.cambio.emit(False)
 
     def _anotar(self, hay: bool) -> None:
-        self._revisando = False
         self.hay = hay
         self.con.sin_conexion = not hay
 

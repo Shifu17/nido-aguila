@@ -336,3 +336,6 @@ class PaginaUniformes(QWidget):
         self.pestanas.addTab(self.pedidos, "Pedidos")
         self.pestanas.addTab(self.por_talla, "Por talla")
         caja.addWidget(self.pestanas, 1)
+
+    def al_dia(self) -> None:
+        (self.pedidos if self.pestanas.currentWidget() is self.pedidos else self.por_talla).cargar()

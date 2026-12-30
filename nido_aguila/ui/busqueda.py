@@ -104,6 +104,9 @@ class PaginaBusqueda(QWidget):
             return
         DialogoRecibo(self, self.con, self.sesion, r.id).exec()
 
+    def al_dia(self) -> None:
+        self.recargar()
+
     def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
         self.recargar()
         super().showEvent(evento)

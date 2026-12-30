@@ -6,7 +6,7 @@ from datetime import date
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLineEdit, QMainWindow, QMenu, QPushButton,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLineEdit, QMainWindow, QMenu, QPushButton,
                                QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from nido_aguila import __version__
@@ -15,7 +15,8 @@ from nido_aguila.recursos import ruta
 from nido_aguila.red import atender
 from nido_aguila.red.cliente import ConexionRemota
 from nido_aguila.red.remota import es_remota
-from nido_aguila.servicios import ajustes, respaldo, usuarios
+from nido_aguila.servicios import ajustes, equipos, respaldo, usuarios
+from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.usuarios import Sesion
 from nido_aguila.ui.ajustes import DialogoClave, PaginaAjustes
 from nido_aguila.ui.avisos import PaginaAvisos
@@ -24,12 +25,12 @@ from nido_aguila.ui.busqueda import PaginaBusqueda
 from nido_aguila.ui.carga import PaginaCarga
 from nido_aguila.ui.cargos import PaginaCargos
 from nido_aguila.ui.cobro import PaginaCobro
-from nido_aguila.ui.comun import boton, confirmar, etiqueta, fila_logos, icono
+from nido_aguila.ui.comun import boton, confirmar, conservar_tablas, etiqueta, fila_logos, icono
 from nido_aguila.ui.expedientes import PaginaDocumentos
 from nido_aguila.ui.inicio import PaginaInicio
 from nido_aguila.ui.jugadores import PaginaJugadores
 from nido_aguila.ui.login import mostrar_codigo
-from nido_aguila.ui.red import VigilaConexion
+from nido_aguila.ui.red import CADA_MS, VigilaConexion
 from nido_aguila.ui.reportes import PaginaReportes
 from nido_aguila.ui.respaldos import PaginaRespaldos
 from nido_aguila.ui.uniformes import PaginaUniformes
@@ -149,12 +150,20 @@ class VentanaPrincipal(QMainWindow):
         self.reloj_usb.timeout.connect(self._copiar_a_usb)
         if not es_remota(con):
             self.reloj_usb.start(2 * 60 * 1000)
+        # Lo que cambia en la otra computadora se ve aquí solo, en un par de segundos.
+        self._marca = ""
+        self._falta_al_dia = False
+        self.reloj_cambios = QTimer(self)
+        self.reloj_cambios.timeout.connect(self._revisar_cambios)
+        if not es_remota(con):
+            self.reloj_cambios.start(CADA_MS)
         self.vigila: VigilaConexion | None = None
         self._sesion_perdida_avisada = False
         if isinstance(con, ConexionRemota):
             con.al_perder_sesion = self._sesion_perdida
             self.vigila = VigilaConexion(con, self)
             self.vigila.cambio.connect(lambda hay: self.sin_conexion.setVisible(not hay))
+            self.vigila.marca.connect(self._cambio_marca)
             self.vigila.iniciar()
 
     def _grupo_menu(self, menu: QVBoxLayout, texto: str) -> None:
@@ -351,6 +360,34 @@ class VentanaPrincipal(QMainWindow):
     def _cambiar_de_uso(self) -> None:
         self.cambio_de_uso = True
         self.close()
+
+    def _revisar_cambios(self) -> None:
+        """En la principal, mientras atiende a otra computadora: ¿guardó algo?"""
+        if atender.activo() is None:
+            return
+        try:
+            marca = equipos.marca_cambios(self.con)
+        except sqlite3.Error:
+            return                          # base ocupada: se revisa en la siguiente vuelta
+        self._cambio_marca(marca)
+
+    def _cambio_marca(self, marca: str) -> None:
+        if marca != self._marca:
+            self._marca, self._falta_al_dia = marca, True
+        # Con un diálogo o una lista abiertos se espera: no se cambia nada debajo de lo que se está haciendo.
+        if (not self._falta_al_dia or not self.isVisible() or QApplication.activeModalWidget() is not None
+                or QApplication.activePopupWidget() is not None):
+            return
+        self._falta_al_dia = False
+        pagina = self.paginas.currentWidget()
+        al_dia = getattr(pagina, "al_dia", None)
+        if pagina is None or al_dia is None:
+            return
+        try:
+            with conservar_tablas(pagina):
+                al_dia()
+        except ErrorUsuario:
+            self._falta_al_dia = True       # sin conexión: se intenta cuando vuelva
 
     def _copiar_a_usb(self) -> None:
         respaldo.copiar_a_usb(self.con)

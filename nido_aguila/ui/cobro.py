@@ -277,6 +277,21 @@ class PestanaCobrar(QWidget):
         self.familias = resumen.familias_con_adeudo(self.con)
         self.cargar()
 
+    def capturando(self) -> bool:
+        """Si ya se marcó o escribió algo del cobro."""
+        return (any(self._marca(i).checkState() == Qt.CheckState.Checked for i in range(len(self.adeudos)))
+                or any(c.text().strip() for c in (self.monto_repartir, self.recibido, self.referencia)))
+
+    def al_dia(self) -> None:
+        """La otra computadora cambió algo. Un cobro a medias no se toca: al cobrar se revisa si cambió lo que debe."""
+        if self.tutor.tutor_id() is not None and self.capturando():
+            return
+        if not self.tutor.currentText():
+            self.tutor.blockSignals(True)           # pudo haber tutores nuevos
+            self.tutor.cargar()
+            self.tutor.blockSignals(False)
+        self.recargar()
+
     def _cargar_familias(self) -> None:
         """Las que coinciden con lo escrito en la caja del tutor."""
         buscado = normalizar(self.tutor.currentText().strip())
@@ -709,6 +724,12 @@ class PaginaCobro(QWidget):
             self.recibos.cargar()
         else:
             self.cobrar.recargar()
+
+    def al_dia(self) -> None:
+        if self.pestanas.currentWidget() is self.recibos:
+            self.recibos.cargar()
+        else:
+            self.cobrar.al_dia()
 
     def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
         # Pudieron cambiar tutores o cargos en otras pantallas.

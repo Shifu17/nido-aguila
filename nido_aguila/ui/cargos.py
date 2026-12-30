@@ -581,6 +581,13 @@ class PaginaCargos(QWidget):
             self.pestanas.addTab(self.saldos, "Saldos iniciales")
         caja.addWidget(self.pestanas, 1)
 
+    def al_dia(self) -> None:
+        """La otra computadora cambió algo. Los saldos iniciales no: se perdería lo que se está capturando."""
+        self.generar.cargar()
+        self.cuenta.cargar()
+        if self.becas:
+            self.becas.cargar()
+
     def showEvent(self, evento) -> None:  # noqa: N802 (nombre de Qt)
         # Pudieron cambiar jugadores, tutores o ajustes en otras pantallas.
         self.generar.cargar()

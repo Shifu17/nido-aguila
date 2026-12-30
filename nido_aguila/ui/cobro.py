@@ -10,7 +10,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QScrollArea, QStackedWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from nido_aguila.servicios import ajustes, cobros, recibos, resumen
+from nido_aguila.servicios import ajustes, cobros, miniprinter, recibos, resumen
 from nido_aguila.servicios import cargos as cg
 from nido_aguila.servicios.cargos import Cargo
 from nido_aguila.servicios.dinero import a_centavos, formato
@@ -26,6 +26,7 @@ from nido_aguila.ui.cargos import DialogoCancelarCargo
 from nido_aguila.ui.documentos import abrir_archivo, guardar_recibo_pdf, imprimir_recibo, vista_recibo
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
 from nido_aguila.ui.jugadores import SelectorTutor
+from nido_aguila.ui.tickets import imagen_ticket, imprimir_tickets
 
 
 def _leer_monto(texto: str) -> int:
@@ -36,37 +37,70 @@ def _leer_monto(texto: str) -> int:
 # --- Recibo en pantalla ------------------------------------------------------------------
 
 class DialogoRecibo(QDialog):
-    """Vista previa de la hoja carta con las dos copias, para imprimirla o guardarla en PDF."""
+    """Vista previa del recibo, para imprimirlo o guardarlo en PDF.
+
+    Es la hoja carta con las dos copias o, si esta computadora tiene miniprinter, los tickets; la hoja y el PDF siguen
+    disponibles.
+    """
 
     def __init__(self, padre: QWidget | None, con: sqlite3.Connection, sesion: Sesion, pago_id: int,
                  nuevo: bool = False) -> None:
         super().__init__(padre)
         self.con, self.sesion, self.nuevo = con, sesion, nuevo
         self.recibo = cobros.obtener_recibo(con, pago_id)
-        self.htmls = recibos.htmls_recibo(ajustes.leer_general(con), self.recibo, ajustes.logos(con))
+        club, logos = ajustes.leer_general(con), ajustes.logos(con)
+        self.htmls = recibos.htmls_recibo(club, self.recibo, logos)
+        self.miniprinter = m = miniprinter.leer()
+        self.tickets = recibos.htmls_ticket(club, self.recibo, m.puntos, m.copias, logos) if m else []
         self.setWindowTitle(f"Recibo {self.recibo.folio}")
         self.resize(860, 760)
         caja = QVBoxLayout(self)
         caja.setContentsMargins(20, 18, 20, 16)
         if nuevo:
-            caja.addWidget(etiqueta(f"Cobro registrado con el folio {self.recibo.folio}. Imprime la hoja: la parte "
-                                    "de arriba es para el tutor y la de abajo para el archivo del club.", "exito"))
+            if m is None:
+                que_hacer = "Imprime la hoja: la parte de arriba es para el tutor y la de abajo para el archivo del club."
+            elif m.copias == 2:
+                que_hacer = "Salen dos tickets: el primero es para el tutor y el segundo para el archivo del club."
+            else:
+                que_hacer = "Imprime el ticket y entrégalo al tutor."
+            caja.addWidget(etiqueta(f"Cobro registrado con el folio {self.recibo.folio}. {que_hacer}", "exito"))
         elif self.recibo.cancelado:
             caja.addWidget(etiqueta(f"Este recibo está cancelado: {self.recibo.motivo_cancelacion}", "error"))
-        hoja = QLabel()
-        hoja.setPixmap(QPixmap.fromImage(vista_recibo(self.htmls, 780)))
-        hoja.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        hoja.setStyleSheet("background: #e3e8ef; padding: 12px;")
+        if m is None:
+            vistas = [QPixmap.fromImage(vista_recibo(self.htmls, 780))]
+        else:
+            vistas = [QPixmap.fromImage(imagen_ticket(h, m.puntos)).scaledToWidth(
+                round(m.papel * 4.3), Qt.TransformationMode.SmoothTransformation) for h in self.tickets]
+        hoja = QWidget()
+        hoja.setObjectName("fondoRecibo")
+        hoja.setStyleSheet("#fondoRecibo { background: #e3e8ef; } #ticket { background: white; padding: 10px; }")
+        hojas = QHBoxLayout(hoja)
+        hojas.setContentsMargins(12, 12, 12, 12)
+        hojas.setSpacing(12)
+        hojas.addStretch()
+        for pix in vistas:
+            vista = QLabel()
+            vista.setObjectName("hojaRecibo" if m is None else "ticket")
+            vista.setPixmap(pix)
+            hojas.addWidget(vista, alignment=Qt.AlignmentFlag.AlignTop)
+        hojas.addStretch()
         desplazable = QScrollArea()
         desplazable.setStyleSheet("QScrollArea { border: 1px solid #dde2ea; }")
         desplazable.setWidget(hoja)
         desplazable.setWidgetResizable(True)
         caja.addWidget(desplazable, 1)
-        imprimir, pdf, cerrar = boton("Imprimir…", "primario"), boton("Guardar PDF"), boton("Cerrar")
+        imprimir = boton("Imprimir…", "primario") if m is None else boton("Imprimir en hoja…")
+        pdf, cerrar = boton("Guardar PDF"), boton("Cerrar")
         imprimir.clicked.connect(self._imprimir)
         pdf.clicked.connect(self._pdf)
         cerrar.clicked.connect(self.accept)
-        fila = barra(imprimir, pdf)
+        botones = [imprimir, pdf]
+        if m is not None:
+            ticket = boton("Imprimir ticket" if m.copias == 1 else "Imprimir tickets", "primario")
+            ticket.clicked.connect(self._imprimir_ticket)
+            ticket.setDefault(True)
+            botones.insert(0, ticket)
+        fila = barra(*botones)
         fila.addWidget(cerrar)
         caja.addLayout(fila)
 
@@ -77,6 +111,15 @@ class DialogoRecibo(QDialog):
     def _imprimir(self) -> None:
         if imprimir_recibo(self, self.htmls):
             self._reimpresion()
+
+    def _imprimir_ticket(self) -> None:
+        assert self.miniprinter is not None
+        try:
+            imprimir_tickets(self.miniprinter, self.tickets, f"Recibo {self.recibo.folio}")
+        except ErrorUsuario as e:
+            error(self, f"{e}\n\nEl cobro sí quedó guardado: puedes imprimirlo en hoja o más tarde en «Recibos».")
+            return
+        self._reimpresion()
 
     def ruta_pdf(self) -> Path:
         return ajustes.carpeta_de(self.con) / "recibos" / f"recibo_{self.recibo.folio.replace('/', '-')}.pdf"

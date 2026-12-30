@@ -118,6 +118,8 @@ Si el club decide cortar después de la etapa 6, lo hecho ya funciona solo: padr
 
 - **Restablecer el sistema (29 dic 2026, versión 1.6.0, pedido aparte):** desinstalar no borra los datos, así que «Respaldos» tiene «Restablecer el sistema…» (solo administradores, en la principal): pide escribir BORRAR y la contraseña, guarda un respaldo y deja la base como recién instalada. Los respaldos y escaneos se conservan. Sin cambios en el esquema. Incluye la ayuda con capturas.
 
+- **Recibos en miniprinter (29 dic 2026, pedido aparte):** el club tiene una miniprinter térmica marca SICAR. «Ajustes» → «Impresora» (en cada computadora): elegirla, papel de 80 o 58 mm, una o dos copias y prueba. El recibo sale en tickets, con corte; la hoja carta y el PDF siguen. Se manda como imagen con comandos ESC/POS por la cola de Windows. Sin cambios en la base. **Pendiente:** probar con la impresora real (ancho, corte y nitidez) y publicar la versión.
+
 ## Etapa 11 — Dos computadoras al mismo tiempo (planeada el 23 dic 2026; partes 1 a 4 hechas el 29 dic 2026)
 
 Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»: la principal basta con el programa abierto (sin servicio de Windows); si las dos PC están en la misma red y si la segunda ya tiene datos, todavía no se sabe (la prueba de concepto supone la misma red local).

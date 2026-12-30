@@ -132,7 +132,7 @@ def test_pestanas_cargan_datos(con, admin, cajero):
     p = ui_ajustes.PaginaAjustes(con, admin)
     assert [p.pestanas.tabText(i) for i in range(p.pestanas.count())] == [
         "General", "Categorías", "Grupos", "Recargos", "Hermanos", "Conceptos", "Documentos", "Usuarios",
-        "Computadoras"]
+        "Computadoras", "Impresora"]
     assert p.categorias.tabla.rowCount() == 10
     assert p.conceptos.tabla.rowCount() == 3
     assert p.usuarios.tabla.rowCount() == 2

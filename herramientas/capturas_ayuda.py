@@ -191,6 +191,12 @@ def main() -> None:
         c.generar.click()
         elegir(p, 0)
 
+    def impresora(_p: QWidget) -> None:
+        i = v.ajustes.impresora
+        i.usar.setChecked(True)
+        i.impresora.clear()
+        i._elegir("POS-80")
+
     # archivo → (sección del menú, pestaña, preparar, raíz: "ventana" o la página, qué señala cada paso)
     Preparar = Callable[[QWidget], None] | None
     planes: dict[str, tuple[str, int | None, Preparar, str, list[str]]] = {
@@ -224,6 +230,10 @@ def main() -> None:
                              ["a:ajustes.computadoras.permitir", "a:ajustes.computadoras.estado",
                               "a:ajustes.computadoras.generar|a:ajustes.computadoras.codigo",
                               "b:Desvincular|a:ajustes.computadoras.tabla"]),
+        "impresora.png": ("ajustes", 9, impresora, "pagina",
+                          ["a:ajustes.impresora.usar",
+                           "a:ajustes.impresora.impresora|a:ajustes.impresora.papel|a:ajustes.impresora.copias",
+                           "a:ajustes.impresora.probar", "a:ajustes.impresora.guardar"]),
         "respaldos.png": ("respaldos", None, respaldos, "pagina",
                           ["t", "b:Respaldar ahora", "b:Elegir USB", "b:Restaurar…", "b:Restablecer"]),
     }

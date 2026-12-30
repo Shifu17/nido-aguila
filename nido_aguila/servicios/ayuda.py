@@ -89,7 +89,8 @@ aplica primero a lo más antiguo.</li>
 otros, anota la referencia.</li>
 <li>Presiona el botón amarillo «Cobrar». El programa pide confirmar.</li>
 <li>Se abre el recibo con dos copias en una hoja: «Imprimir…» y corta a la mitad. La de arriba es del tutor; la de
-abajo, del club.</li>
+abajo, del club. Con impresora de tickets: «Imprimir tickets», y salen cortados, primero el del tutor y luego el del
+club.</li>
 </ol>
 <h3>Me equivoqué al cobrar</h3>
 <p>Un recibo no se borra. En la pestaña «Recibos» un administrador lo elige, presiona «Cancelar recibo» y escribe el
@@ -270,6 +271,8 @@ marca «Dejar que otra computadora del club trabaje con estos datos» y presiona
 abrir Nido Águila por primera vez, elige «Conectar a la computadora principal» y escribe el nombre o la dirección que
 aparece aquí y el código. La principal tiene que estar prendida y con el programa abierto mientras la otra trabaja.
 Si una computadora ya no se usa, elígela y presiona «Desvincular…».</li>
+<li>«Impresora»: para que los recibos salgan en una miniprinter de tickets. Instálala primero en Windows; aquí marca la
+casilla, elígela, presiona «Imprimir prueba» y luego «Guardar impresora». Se hace en cada computadora que cobra.</li>
 </ul>
 <p>Casi nada se borra: se desactiva, para no perder el historial.</p>
 """),
@@ -287,6 +290,10 @@ respaldo, por si hay que regresar.</li>
 </ul>
 """),
     Tema("problemas", "Si algo pasa", """
+<h3>El ticket no sale</h3>
+<p>Revisa que la impresora de tickets esté prendida, con papel (la luz «PAPER OUT» apagada) y con la tapa bien cerrada.
+Si estaba apagada, los tickets pendientes salen al prenderla: no los mandes otra vez. El cobro ya quedó guardado; se
+reimprime en «Cobrar», pestaña «Recibos». Mientras tanto, usa «Imprimir en hoja…».</p>
 <h3>Una familia no aparece al cobrar</h3>
 <p>Revisa que esté registrada en «Jugadores», pestaña «Tutores y familias». Si aparece pero dice «Sin adeudos», quizá
 falta generar la mensualidad del mes.</p>
@@ -390,6 +397,11 @@ FIGURAS: dict[str, tuple[Figura, ...]] = {
             "El nombre y la dirección que se escriben en la otra computadora.",
             "«Generar código» y escríbelo en la otra computadora. Sirve una vez y por 10 minutos.",
             "Las computadoras conectadas. Si una ya no se usa: elígela y «Desvincular…».")),
+        Figura("impresora.png", "Pestaña «Impresora»: recibos en tickets", (
+            "Marca la casilla para que los recibos de esta computadora salgan en la miniprinter.",
+            "Elige la impresora, el ancho de su papel y cuántas copias salen.",
+            "Presiona «Imprimir prueba». El marco debe salir completo y el papel cortarse solo.",
+            "Si salió bien, presiona «Guardar impresora».")),
     ),
     "respaldos": (Figura("respaldos.png", "Respaldos", (
         "Los respaldos: se hacen solos al abrir y al cerrar el programa.",

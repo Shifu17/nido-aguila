@@ -39,6 +39,15 @@ No pide permisos de administrador. Los datos del club se guardan aparte (`%LOCAL
 
 Un recibo equivocado no se borra: un administrador lo **cancela con motivo** en Cobrar → Recibos y el folio queda marcado.
 
+**Recibos en tickets (miniprinter).** En cada computadora que cobra, una sola vez:
+
+1. Conecta y prende la impresora, e instala su controlador en Windows. Tiene que aparecer en «Impresoras y escáneres».
+2. Un administrador entra a **Ajustes → Impresora**, marca **«Imprimir los recibos en una impresora de tickets»** y la elige. El papel normal es de 80 mm.
+3. Pulsa **Imprimir prueba**: el marco debe salir completo y el papel cortarse solo. Si falta una orilla, cambia el ancho del papel.
+4. Pulsa **Guardar impresora**.
+
+Desde entonces, al cobrar, **Imprimir tickets** saca uno para el tutor y otro para el club. La hoja carta y el PDF siguen ahí.
+
 ## 5. Al cerrar el día
 
 **Reportes → Corte de caja**: el efectivo a entregar, lo cobrado por forma de pago y cada folio. Cada cajero ve el suyo. Se puede guardar en PDF o Excel.
@@ -95,5 +104,6 @@ El programa se actualiza solo, sin preguntar: **al abrirlo** busca si hay una ve
 | Se descompuso la computadora | Instala el programa en otra, y en la primera pantalla **Restaurar un respaldo** desde la USB |
 | Al abrir dice «El archivo de datos no es de este programa» | Es la base de la demo anterior. Desinstala la demo, y en `%LOCALAPPDATA%\NidoAguila` cámbiale el nombre a `club.db` (y a `club.db-wal` / `club.db-shm` si están) por `club-demo-vieja.db`. Al abrir, el programa empieza con datos nuevos |
 | La otra computadora dice «No hay conexión con la computadora principal» al abrir | Revisa que la principal esté prendida y con Nido Águila abierto. Si reiniciaron el módem, la principal pudo cambiar de dirección: pulsa **Cambiar la dirección…** y escribe la que aparece en la principal, en **Ajustes → Computadoras** |
+| El ticket no sale | Revisa que la impresora esté prendida, con papel y con la tapa bien cerrada. Si estaba apagada, los pendientes salen al prenderla. El cobro ya quedó guardado: se reimprime en **Cobrar → Recibos**, o usa **Imprimir en hoja…** |
 | Se cobró algo mal | Un administrador cancela el recibo con motivo y se vuelve a cobrar bien |
 | Un padre pide su aviso de privacidad | **Jugadores → Tutores y familias → Imprimir aviso de privacidad** (PDF para firmar) |

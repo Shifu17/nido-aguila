@@ -141,6 +141,11 @@ QLineEdit, QSpinBox, QComboBox, QDateEdit {{
 }}
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus {{ border: 1px solid {MARINO}; }}
 QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ background: {FONDO}; color: {DESHABILITADO}; }}
+/* Listas que se abren en los combos y al escribir (comun.Sugerencias): también claras con Windows en modo oscuro */
+QListView {{
+    background: white; color: {MARINO}; border: 1px solid {BORDE}; outline: 0;
+    selection-background-color: {AMARILLO}; selection-color: {MARINO};
+}}
 QPlainTextEdit, QListWidget {{
     background: white; border: 1px solid {BORDE}; border-radius: 8px; padding: 6px;
     selection-background-color: {AMARILLO}; selection-color: {MARINO};

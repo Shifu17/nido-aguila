@@ -117,8 +117,9 @@ class PestanaRespaldos(QWidget):
         self.al_restablecer = al_restablecer
         caja = caja_pestana(self)
         caja.addWidget(etiqueta(
-            "El programa se respalda solo al abrirlo (si no hay respaldo del día) y al cerrarlo; se guardan los "
-            f"últimos {respaldo.CONSERVAR_DIARIOS} días. Si la USB del club está conectada, los respaldos también "
+            "El programa se respalda solo al abrirlo (si no hay respaldo del día), cada hora si hubo cambios y al "
+            f"cerrarlo; se guardan los últimos {respaldo.CONSERVAR_DIARIOS} días y los últimos "
+            f"{respaldo.CONSERVAR_OTROS} de cada hora. Si la USB del club está conectada, los respaldos también "
             "se copian ahí: así los datos no se pierden aunque falle esta computadora.", "ayuda"))
         self.estado_usb = etiqueta("")
         caja.addWidget(self.estado_usb)
@@ -133,7 +134,7 @@ class PestanaRespaldos(QWidget):
         caja.addLayout(barra(ahora, usb, restaurar, desde_archivo, abrir))
         self.tabla = tabla(["Fecha", "Tipo", "Tamaño", "Archivo"])
         self.tabla.doubleClicked.connect(self._restaurar)
-        self.tabla.poner_vacio("Todavía no hay respaldos.", "Se crean solos al abrir y al cerrar el programa.",
+        self.tabla.poner_vacio("Todavía no hay respaldos.", "Se crean solos al abrir, cada hora y al cerrar el programa.",
                                "Respaldar ahora", self._ahora, "hard-drive")
         caja.addWidget(self.tabla, 1)
         self._revisar = segun_seleccion(self.tabla, restaurar)

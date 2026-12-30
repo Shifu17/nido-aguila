@@ -18,6 +18,7 @@ from nido_aguila.servicios.jugadores import telefono_texto
 from nido_aguila.servicios.texto import cuenta, plural
 from nido_aguila.servicios.tiempo import de_iso, fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui import campos
 from nido_aguila.ui.comun import (CampoFecha, Navegador, ajustar_columnas, aviso, barra, boton, caja_pestana, celda,
                                   confirmar, dato_seleccionado, encabezado, error, etiqueta, paso, tabla)
 from nido_aguila.ui.documentos import abrir_enlace
@@ -56,7 +57,7 @@ class EditorMensaje(QWidget):
         caja.setSpacing(8)
         self.titulo = etiqueta("", "titulo2")
         self.para = etiqueta("", "contador")
-        self.texto = QPlainTextEdit()
+        self.texto = campos.limitar_mensaje(QPlainTextEdit())
         self.texto.setObjectName("mensajeWhatsApp")
         self.texto.setPlaceholderText("Elige una familia de la lista para ver su mensaje.")
         self.nota = etiqueta("Puedes cambiar el texto antes de enviarlo. WhatsApp se abre con el mensaje escrito: "
@@ -340,7 +341,7 @@ class PestanaGrupo(QWidget):
         izquierda = QVBoxLayout()
         izquierda.setSpacing(8)
         izquierda.addWidget(etiqueta("Mensaje para todas las familias", "titulo2"))
-        self.texto = QPlainTextEdit()
+        self.texto = campos.limitar_mensaje(QPlainTextEdit())
         self.texto.setObjectName("mensajeWhatsApp")
         self.texto.setPlaceholderText("Escribe aquí el aviso: cambio de horario, partido, junta, suspensión…")
         izquierda.addWidget(self.texto, 1)
@@ -442,7 +443,7 @@ class PestanaCumpleanos(QWidget):
         self.destinos["tutor"].setChecked(True)
         self.grupo_destino.buttonClicked.connect(lambda _b: self._elegir())
         derecha.addLayout(fila)
-        self.texto = QPlainTextEdit()
+        self.texto = campos.limitar_mensaje(QPlainTextEdit())
         self.texto.setObjectName("mensajeWhatsApp")
         self.texto.setPlaceholderText("Elige a un jugador de la lista para ver su felicitación.")
         derecha.addWidget(self.texto, 1)
@@ -611,7 +612,7 @@ class PestanaPlantillas(QWidget):
         cuerpo.setSpacing(16)
         izquierda = QVBoxLayout()
         izquierda.addWidget(etiqueta("Texto", "titulo2"))
-        self.texto = QPlainTextEdit()
+        self.texto = campos.limitar_mensaje(QPlainTextEdit(), avisos.LARGO_MAXIMO)
         self.texto.setObjectName("mensajeWhatsApp")
         self.texto.textChanged.connect(self._vista)
         izquierda.addWidget(self.texto, 1)

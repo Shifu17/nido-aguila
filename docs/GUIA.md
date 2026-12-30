@@ -35,7 +35,7 @@ No pide permisos de administrador. Los datos del club se guardan aparte (`%LOCAL
 1. **Cobrar** → escribe el nombre del tutor, de un hijo o el teléfono.
 2. Marca lo que paga (puede ser de varios hijos y meses). Para un abono, cambia el importe.
 3. Elige la forma de pago (en efectivo calcula el cambio) y pulsa **Cobrar**.
-4. Se abre el recibo con dos copias en una hoja: **Imprimir** y corta por la mitad (original para el tutor, copia para el club).
+4. Se abre el recibo con dos copias en una hoja: **Imprimir** y corta por la mitad (arriba, el original para el club; abajo, la copia para el tutor).
 
 Un recibo equivocado no se borra: un administrador lo **cancela con motivo** en Cobrar → Recibos y el folio queda marcado.
 
@@ -46,7 +46,7 @@ Un recibo equivocado no se borra: un administrador lo **cancela con motivo** en 
 3. Pulsa **Imprimir prueba**: el marco debe salir completo y el papel cortarse solo. Si falta una orilla, cambia el ancho del papel.
 4. Pulsa **Guardar impresora**.
 
-Desde entonces, al cobrar, **Imprimir tickets** saca uno para el tutor y otro para el club. La hoja carta y el PDF siguen ahí.
+Desde entonces, al cobrar, **Imprimir tickets** saca primero el original para el club y luego la copia para el tutor. La hoja carta y el PDF siguen ahí.
 
 ## 5. Al cerrar el día
 
@@ -63,7 +63,7 @@ Desde entonces, al cobrar, **Imprimir tickets** saca uno para el tutor y otro pa
 
 ## 7. Respaldos
 
-- El programa **se respalda solo** al abrirlo y al cerrarlo (se guardan 30 días).
+- El programa **se respalda solo** al abrirlo, cada hora si hubo cambios y al cerrarlo (se guardan uno por día de los últimos 30 días y los últimos 10 de cada hora).
 - Si la **USB del club** está conectada, el respaldo se copia ahí también. Conéctala por lo menos una vez a la semana: el inicio avisa si pasan 7 días sin copiar.
 - **Guarda la USB en un lugar seguro**: lleva datos personales y médicos de los jugadores.
 - Para regresar a un respaldo: **Respaldos → Restaurar…** (antes guarda cómo estaban los datos, por si hay que deshacerlo).

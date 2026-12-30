@@ -14,6 +14,7 @@ from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import fecha_corta
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui import campos
 from nido_aguila.ui.cargos import SelectorJugador
 from nido_aguila.ui.comun import (CampoDinero, Formulario, Navegador, ajustar_columnas, aviso, barra, boton,
                                   caja_pestana, celda, confirmar, dato_seleccionado, encabezado, error, etiqueta,
@@ -41,6 +42,7 @@ class DialogoPedido(Formulario):
             self.prenda.addItem(f"{nombre} · {formato(precio)}" if precio else nombre, (concepto_id, precio))
         self.talla = QComboBox()
         self.talla.setEditable(True)
+        campos.limitar(self.talla, 12)
         self.talla.addItems(uni.TALLAS)
         self.talla.setCurrentIndex(-1)
         self.talla.setEditText("")
@@ -51,14 +53,13 @@ class DialogoPedido(Formulario):
         self.cantidad = QSpinBox()
         self.cantidad.setRange(1, uni.MAX_PIEZAS)
         self.cantidad.setFixedWidth(90)
-        self.numero = QLineEdit()
+        self.numero = campos.limitar(QLineEdit(), 10)
         self.numero.setPlaceholderText("Opcional")
-        self.numero.setMaxLength(10)
         self.numero.setFixedWidth(120)
         self.precio = CampoDinero()
         self.precio.setFixedWidth(160)
         self.total = etiqueta("", "titulo2")
-        self.notas = QLineEdit()
+        self.notas = campos.limitar(QLineEdit(), campos.TEXTO)
         self.notas.setPlaceholderText("Opcional: nombre en la playera, manga larga…")
         self.formulario.addRow("Jugador", self.jugador)
         self.formulario.addRow("Prenda", self.prenda)
@@ -108,7 +109,7 @@ class DialogoCancelarPedido(Formulario):
     def __init__(self, padre: QWidget | None, con: sqlite3.Connection, sesion: Sesion, p: uni.Pedido) -> None:
         super().__init__(padre, "Cancelar pedido de uniforme")
         self.con, self.sesion, self.pedido = con, sesion, p
-        self.motivo = QLineEdit()
+        self.motivo = campos.limitar(QLineEdit(), campos.TEXTO)
         self.formulario.addRow("Pedido", etiqueta(f"{p.jugador}: {p.prenda} talla {p.talla}"))
         self.formulario.addRow("Importe", etiqueta(formato(p.importe)))
         self.formulario.addRow("Motivo", self.motivo)
@@ -132,7 +133,7 @@ class PestanaPedidos(QWidget):
         self.con, self.sesion, self.nav = con, sesion, nav
         caja = caja_pestana(self)
         fila = QHBoxLayout()
-        self.buscar = QLineEdit()
+        self.buscar = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.buscar.setPlaceholderText("Buscar jugador, tutor, prenda o talla")
         self.buscar.setClearButtonEnabled(True)
         self.buscar.textChanged.connect(self.cargar)

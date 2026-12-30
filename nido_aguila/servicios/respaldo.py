@@ -2,7 +2,8 @@
 
 - Automático: al abrir el programa (si no hay respaldo de hoy) y al cerrarlo. Se guarda uno por día
   (el del cierre reemplaza al de la mañana) y se conservan los últimos 30 días.
-- Otros (manual, antes de restaurar, antes de actualizar): se conservan los últimos 10 de cada tipo.
+- Cada hora, con el programa abierto y solo si hubo cambios desde el último respaldo.
+- Otros (cada hora, manual, antes de restaurar, antes de actualizar): se conservan los últimos 10 de cada tipo.
 - USB: solo la que un administrador marcó como «USB de respaldos» (lleva un archivo con el
   identificador del club), para no dejar datos del club en una USB cualquiera. Cada vez que hay un
   respaldo nuevo y la USB está conectada, se copia; si pasan varios días sin copiar, el inicio avisa.
@@ -20,7 +21,7 @@ import sqlite3
 import string
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from nido_aguila.datos.conexion import (ErrorBase, carpeta_respaldos, copiar_base, migrar, nombre_respaldo,
@@ -29,11 +30,13 @@ from nido_aguila.datos.migraciones import MIGRACIONES
 from nido_aguila.servicios import documentos
 from nido_aguila.servicios.ajustes import carpeta_de
 from nido_aguila.servicios.bitacora import registrar
+from nido_aguila.servicios.equipos import marca_cambios
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.usuarios import Sesion, hay_usuarios, requiere_admin, verificar_clave
 
 TIPOS = {
     "diario": "Automático",
+    "cada-hora": "Cada hora",
     "manual": "Manual",
     "antes-de-restaurar": "Antes de restaurar",
     "antes-de-actualizar": "Antes de actualizar",
@@ -41,6 +44,7 @@ TIPOS = {
 }
 CONSERVAR_DIARIOS = 30
 CONSERVAR_OTROS = 10
+CADA = timedelta(hours=1)
 DIAS_SIN_USB = 7
 CARPETA_USB = "NidoAguila respaldos"
 MARCA_USB = "nido_aguila_respaldos.txt"
@@ -134,6 +138,27 @@ def automatico(con: sqlite3.Connection, al_cerrar: bool = False) -> Respaldo | N
         copiar_a_usb(con)
         return None
     return crear(con, "diario")
+
+
+def _marca_de(ruta: Path) -> str | None:
+    """La marca de cambios que tenía la base cuando se hizo ese respaldo; None si no se puede leer."""
+    try:
+        copia = sqlite3.connect(f"{ruta.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            return marca_cambios(copia)
+        finally:
+            copia.close()
+    except sqlite3.Error:
+        return None
+
+
+def cada_hora(con: sqlite3.Connection) -> Respaldo | None:
+    """Con el programa abierto: respalda si el último respaldo (de cualquier tipo) ya tiene una hora y algo cambió."""
+    ultimo = next(iter(listar(con)), None)
+    if ultimo is not None:
+        if timedelta(0) <= _ahora() - ultimo.fecha < CADA or _marca_de(ultimo.ruta) == marca_cambios(con):
+            return None
+    return crear(con, "cada-hora")
 
 
 def respaldar_manual(con: sqlite3.Connection, por: Sesion | None) -> Respaldo:

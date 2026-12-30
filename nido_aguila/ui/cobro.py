@@ -19,6 +19,7 @@ from nido_aguila.servicios.jugadores import normalizar, telefono_texto
 from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui import campos
 from nido_aguila.ui.comun import (CampoDinero, CampoFecha, Formulario, Navegador, ajustar_columnas, aviso, barra,
                                   boton, caja_pestana, celda, confirmar, dato_seleccionado, encabezado, error,
                                   etiqueta, paso, tabla)
@@ -58,9 +59,9 @@ class DialogoRecibo(QDialog):
         caja.setContentsMargins(20, 18, 20, 16)
         if nuevo:
             if m is None:
-                que_hacer = "Imprime la hoja: la parte de arriba es para el tutor y la de abajo para el archivo del club."
+                que_hacer = "Imprime la hoja: la parte de arriba es el original del club y la de abajo, la copia del tutor."
             elif m.copias == 2:
-                que_hacer = "Salen dos tickets: el primero es para el tutor y el segundo para el archivo del club."
+                que_hacer = "Salen dos tickets: el primero es el original del club y el segundo, la copia del tutor."
             else:
                 que_hacer = "Imprime el ticket y entrégalo al tutor."
             caja.addWidget(etiqueta(f"Cobro registrado con el folio {self.recibo.folio}. {que_hacer}", "exito"))
@@ -251,7 +252,7 @@ class PestanaCobrar(QWidget):
         self.metodo = QComboBox()
         for clave, texto in cobros.METODOS.items():
             self.metodo.addItem(texto, clave)
-        self.referencia = QLineEdit()
+        self.referencia = campos.limitar(QLineEdit(), campos.CORTO)
         self.referencia.setPlaceholderText("Número de operación o banco")
         self.recibido = CampoDinero()
         self.recibido.setText("")
@@ -585,7 +586,7 @@ class DialogoCancelarRecibo(Formulario):
         self.formulario.addRow("Recibo", etiqueta(f"{recibo.folio} · {fecha_corta(recibo.fecha)} · "
                                                   f"{formato(recibo.total)}"))
         self.formulario.addRow("Tutor", etiqueta(recibo.tutor))
-        self.motivo = QLineEdit()
+        self.motivo = campos.limitar(QLineEdit(), campos.TEXTO)
         self.motivo.setPlaceholderText("Por ejemplo: se cobró dos veces, error en el importe")
         self.formulario.addRow("Motivo", self.motivo)
         self.formulario.addRow(etiqueta("Lo que se pagó con este recibo vuelve a quedar pendiente. El folio no se "
@@ -609,7 +610,7 @@ class PestanaRecibos(QWidget):
         super().__init__()
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
-        self.buscar = QLineEdit()
+        self.buscar = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.buscar.setPlaceholderText("Folio, tutor o jugador")
         self.buscar.setClearButtonEnabled(True)
         self.buscar.setMinimumWidth(260)

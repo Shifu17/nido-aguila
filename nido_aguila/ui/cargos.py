@@ -16,7 +16,9 @@ from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.texto import cuenta, plural
 from nido_aguila.servicios.tiempo import de_iso, fecha_corta, fecha_larga, hoy
 from nido_aguila.servicios.usuarios import Sesion
-from nido_aguila.ui.comun import (CampoDinero, CampoFecha, Formulario, ajustar_columnas, aviso, barra, boton,
+from nido_aguila.ui import campos
+from nido_aguila.ui.comun import (CampoDinero, CampoFecha, Formulario, Sugerencias, agregar_sugerencia,
+                                  ajustar_columnas, aviso, barra, boton,
                                   caja_pestana, celda, confirmar, dato_seleccionado, encabezado, error, etiqueta,
                                   segun_seleccion, tabla)
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
@@ -42,10 +44,9 @@ class SelectorJugador(QComboBox):
         self.con = con
         self.setEditable(True)
         self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        completador, linea = self.completer(), self.lineEdit()
-        assert completador is not None and linea is not None
-        completador.setFilterMode(Qt.MatchFlag.MatchContains)
-        completador.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.setCompleter(Sugerencias(self))
+        linea = self.lineEdit()
+        assert linea is not None
         linea.setPlaceholderText("Escribe el nombre o número del jugador")
         self.setMinimumWidth(340)
         self.cargar()
@@ -53,7 +54,7 @@ class SelectorJugador(QComboBox):
     def cargar(self) -> None:
         self.clear()
         for f in sorted(svc_jug.buscar_jugadores(self.con), key=lambda f: f.jugador.nombre.casefold()):
-            self.addItem(f"{f.jugador.nombre} · #{f.jugador.numero} · {f.categoria}", f.jugador.id)
+            agregar_sugerencia(self, f"{f.jugador.nombre} · #{f.jugador.numero} · {f.categoria}", f.jugador.id)
         self.setCurrentIndex(-1)
         self.setEditText("")
 
@@ -177,7 +178,7 @@ class DialogoCargo(Formulario):
         for c in listar_conceptos(con, solo_activos=True):
             if c.tipo not in ("mensualidad", "uniforme"):      # los uniformes se piden en su sección
                 self.concepto.addItem(c.nombre, c)
-        self.detalle = QLineEdit()
+        self.detalle = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.detalle.setPlaceholderText("Opcional: destino del viaje, torneo…")
         self.importe = CampoDinero()
         self.importe.setFixedWidth(160)
@@ -223,7 +224,7 @@ class DialogoCancelarCargo(Formulario):
     def __init__(self, padre: QWidget | None, con: sqlite3.Connection, sesion: Sesion, cargo: cg.Cargo) -> None:
         super().__init__(padre, "Cancelar cargo")
         self.con, self.sesion, self.cargo = con, sesion, cargo
-        self.motivo = QLineEdit()
+        self.motivo = campos.limitar(QLineEdit(), campos.TEXTO)
         self.formulario.addRow("Cargo", etiqueta(f"{cargo.jugador}: {cargo.descripcion}"))
         self.formulario.addRow("Importe", etiqueta(formato(cargo.neto)))
         self.formulario.addRow("Motivo", self.motivo)
@@ -339,10 +340,10 @@ class DialogoBeca(Formulario):
         self.con, self.sesion = con, sesion
         actual = cg.periodo_de(hoy())
         self.jugador = SelectorJugador(con)
-        self.porcentaje = QLineEdit()
+        self.porcentaje = campos.porcentaje(QLineEdit())
         self.porcentaje.setPlaceholderText("50")
         self.porcentaje.setFixedWidth(100)
-        self.motivo = QLineEdit()
+        self.motivo = campos.limitar(QLineEdit(), campos.TEXTO)
         self.motivo.setPlaceholderText("Buen promedio, apoyo económico, talento…")
         rango = (f"{actual[:4]}-01", f"{int(actual[:4]) + 1}-12")
         self.desde = combo_meses(*rango)

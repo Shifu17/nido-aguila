@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QFormLayout, QHBoxLayout, QL
 from nido_aguila import __version__
 from nido_aguila.servicios import ajustes, respaldo, usuarios
 from nido_aguila.servicios.errores import ErrorUsuario
+from nido_aguila.ui import campos
 from nido_aguila.ui.comun import boton, etiqueta, fila_logos
 
 
@@ -105,9 +106,9 @@ class DialogoPrimerAdmin(_Base):
     def __init__(self, con: sqlite3.Connection) -> None:
         super().__init__(con, "Bienvenido", "Es la primera vez que se abre el programa. "
                                             "Crea la cuenta del administrador del club.")
-        self.nombre = QLineEdit()
+        self.nombre = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.nombre.setPlaceholderText("Ej. Oscar Elías")
-        self.usuario = QLineEdit()
+        self.usuario = campos.usuario(QLineEdit())
         self.usuario.setPlaceholderText("Ej. oscar")
         self.clave = self._clave()
         self.confirmacion = self._clave()
@@ -166,7 +167,7 @@ class DialogoRecuperar(_Base):
         self.codigo: str | None = None
         self.usuario = QLineEdit(usuario.strip())
         self.usuario.setPlaceholderText("usuario")
-        self.clave_codigo = QLineEdit()
+        self.clave_codigo = campos.codigo(QLineEdit(), 4)
         self.clave_codigo.setPlaceholderText("XXXX-XXXX-XXXX-XXXX")
         self.nueva, self.confirmacion = self._clave(), self._clave()
         self.formulario.addRow("Usuario", self.usuario)

@@ -1,4 +1,4 @@
-"""HTML del recibo de pago. La hoja carta lleva dos recibos iguales: "Original — Tutor" y "Copia — Administración".
+"""HTML del recibo de pago. La hoja carta lleva dos recibos iguales: "Original — Administración" y "Copia — Tutor".
 
 La pantalla acomoda cada copia en media hoja (ui/documentos.py); aquí solo se arma el contenido. Con miniprinter, cada
 copia es un ticket (`html_ticket`, que dibuja ui/tickets.py).
@@ -17,7 +17,7 @@ from nido_aguila.servicios.dinero import con_letra, formato
 from nido_aguila.servicios.jugadores import telefono_texto
 from nido_aguila.servicios.tiempo import fecha_corta
 
-COPIAS = ("Original — Tutor", "Copia — Administración")
+COPIAS = ("Original — Administración", "Copia — Tutor")
 MARINO, AMARILLO, GRIS, ROJO = paleta.MARINO, paleta.AMARILLO, paleta.SUAVE, paleta.ROJO
 LADO_LOGO = 54
 
@@ -151,8 +151,8 @@ def html_ticket(club: General, r: Recibo, copia: str, puntos: int, logos: Sequen
 
 
 def htmls_ticket(club: General, r: Recibo, puntos: int, copias: int, logos: Sequence[Path] = ()) -> list[str]:
-    """Un ticket por copia: primero el del tutor y luego el del club."""
-    return [html_ticket(club, r, copia, puntos, logos) for copia in COPIAS[:copias]]
+    """Un ticket por copia: primero el original del club y luego la copia del tutor. Si sale uno solo, es el del tutor."""
+    return [html_ticket(club, r, copia, puntos, logos) for copia in COPIAS[-copias:]]
 
 
 def html_ticket_prueba(club: General, puntos: int, logos: Sequence[Path] = ()) -> str:

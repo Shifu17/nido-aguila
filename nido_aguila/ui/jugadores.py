@@ -18,7 +18,9 @@ from nido_aguila.servicios.privacidad import html_aviso
 from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import de_iso, edad, fecha_corta, hoy, iso, leer_fecha, sumar_anios
 from nido_aguila.servicios.usuarios import Sesion
-from nido_aguila.ui.comun import (CampoFecha, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana, celda,
+from nido_aguila.ui import campos
+from nido_aguila.ui.comun import (CampoFecha, Formulario, Sugerencias, agregar_sugerencia, ajustar_columnas, aviso, barra,
+                                  boton, caja_pestana, celda,
                                   confirmar, dato_seleccionado, encabezado, error, etiqueta, segun_seleccion, tabla)
 from nido_aguila.ui.documentos import abrir_archivo, guardar_pdf
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
@@ -74,10 +76,9 @@ class SelectorTutor(QComboBox):
         self.con = con
         self.setEditable(True)
         self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        completador, linea = self.completer(), self.lineEdit()
-        assert completador is not None and linea is not None  # existen porque es editable
-        completador.setFilterMode(Qt.MatchFlag.MatchContains)
-        completador.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.setCompleter(Sugerencias(self))
+        linea = self.lineEdit()
+        assert linea is not None  # existe porque es editable
         linea.setPlaceholderText("Escribe el nombre o teléfono del tutor")
         self.setMinimumWidth(300)
         self.cargar(elegido)
@@ -85,7 +86,7 @@ class SelectorTutor(QComboBox):
     def cargar(self, elegido: int | None = None) -> None:
         self.clear()
         for r in svc.listar_tutores(self.con):
-            self.addItem(f"{r.tutor.nombre} · {svc.telefono_texto(r.tutor.telefono)}", r.tutor.id)
+            agregar_sugerencia(self, f"{r.tutor.nombre} · {svc.telefono_texto(r.tutor.telefono)}", r.tutor.id)
         self.setCurrentIndex(self.findData(elegido) if elegido is not None else -1)
         if elegido is None:
             self.setEditText("")
@@ -108,24 +109,24 @@ class DialogoTutor(Formulario):
         self.con, self.sesion, self.original = con, sesion, tutor
         self.tutor_id: int | None = tutor.id if tutor else None
         t = tutor or svc.Tutor(None, "", "")
-        self.nombre = QLineEdit(t.nombre)
-        self.telefono = QLineEdit(svc.telefono_texto(t.telefono))
+        self.nombre = campos.limitar(QLineEdit(t.nombre), campos.NOMBRE)
+        self.telefono = campos.telefono(QLineEdit(svc.telefono_texto(t.telefono)))
         self.telefono.setPlaceholderText("10 dígitos")
-        self.telefono2 = QLineEdit(svc.telefono_texto(t.telefono2))
-        self.correo = QLineEdit(t.correo or "")
-        self.rfc = QLineEdit(t.rfc or "")
+        self.telefono2 = campos.telefono(QLineEdit(svc.telefono_texto(t.telefono2)))
+        self.correo = campos.limitar(QLineEdit(t.correo or ""), campos.NOMBRE)
+        self.rfc = campos.rfc(QLineEdit(t.rfc or ""))
         self.rfc.setPlaceholderText("13 letras y números (opcional)")
         self.rfc.setMaximumWidth(260)
-        self.domicilio = QLineEdit(t.domicilio or "")
+        self.domicilio = campos.limitar(QLineEdit(t.domicilio or ""), campos.TEXTO)
         self.domicilio.setPlaceholderText("Calle, número, colonia y ciudad")
-        self.em_nombre = QLineEdit(t.emergencia_nombre or "")
-        self.em_parentesco = QLineEdit(t.emergencia_parentesco or "")
+        self.em_nombre = campos.limitar(QLineEdit(t.emergencia_nombre or ""), campos.NOMBRE)
+        self.em_parentesco = campos.limitar(QLineEdit(t.emergencia_parentesco or ""), campos.CORTO)
         self.em_parentesco.setPlaceholderText("Abuela, tío, papá…")
-        self.em_telefono = QLineEdit(svc.telefono_texto(t.emergencia_telefono))
+        self.em_telefono = campos.telefono(QLineEdit(svc.telefono_texto(t.emergencia_telefono)))
         self.firmo = QCheckBox("Firmó el aviso de privacidad")
         self.firmo.setChecked(t.consentimiento_fecha is not None)
         self.fecha_firma = CampoFecha(de_iso(t.consentimiento_fecha) if t.consentimiento_fecha else hoy())
-        self.notas = QLineEdit(t.notas or "")
+        self.notas = campos.limitar(QLineEdit(t.notas or ""), campos.NOTA)
         for campo in (self.telefono, self.telefono2, self.em_telefono):
             campo.setMaximumWidth(180)
         firma = QHBoxLayout()
@@ -175,11 +176,13 @@ class CamposFicha:
         for tipo in ficha_medica.TIPOS_SANGRE:
             self.sangre.addItem(tipo, tipo)
         self.sangre.setFixedWidth(140)
-        self.alergias, self.padecimientos, self.medicamentos = QLineEdit(), QLineEdit(), QLineEdit()
+        self.alergias, self.padecimientos, self.medicamentos = (
+            campos.limitar(QLineEdit(), campos.NOTA) for _ in range(3))
         self.servicio = QComboBox()
         self.servicio.setEditable(True)
+        campos.limitar(self.servicio, campos.NOMBRE)
         self.servicio.addItems(ficha_medica.SERVICIOS_MEDICOS)
-        self.notas = QLineEdit()
+        self.notas = campos.limitar(QLineEdit(), campos.NOTA)
         for campo, ejemplo in ((self.alergias, "Medicamentos, alimentos, picaduras…"),
                                (self.padecimientos, "Asma, diabetes, lesiones…"),
                                (self.medicamentos, "Los que toma de forma regular")):
@@ -248,9 +251,9 @@ class DialogoJugador(Formulario):
         fila_tutor = QHBoxLayout()
         fila_tutor.addWidget(self.tutor, 1)
         fila_tutor.addWidget(nuevo_tutor)
-        self.nombre = QLineEdit(jugador.nombre if jugador else "")
+        self.nombre = campos.limitar(QLineEdit(jugador.nombre if jugador else ""), campos.NOMBRE)
         self.nacimiento = CampoFecha(de_iso(jugador.fecha_nac) if jugador else None)
-        self.curp = QLineEdit(jugador.curp or "" if jugador else "")
+        self.curp = campos.curp(QLineEdit(jugador.curp or "" if jugador else ""))
         self.curp.setPlaceholderText("18 letras y números (opcional)")
         self.grupo = QComboBox()
         self._grupo_inicial = jugador.grupo_id if jugador else None
@@ -402,6 +405,7 @@ class DialogoBaja(Formulario):
         self.con, self.sesion, self.jugador = con, sesion, fila.jugador
         self.motivo = QComboBox()
         self.motivo.setEditable(True)
+        campos.limitar(self.motivo, campos.NOMBRE)
         self.motivo.addItems(svc.MOTIVOS_BAJA)
         self.motivo.setCurrentIndex(-1)
         linea = self.motivo.lineEdit()
@@ -431,7 +435,7 @@ class DialogoReingreso(Formulario):
         self.con, self.sesion, self.jugador = con, sesion, fila.jugador
         self.fecha = CampoFecha(hoy())
         self.categoria = combo_categorias(con, automatica=True)
-        self.nota = QLineEdit()
+        self.nota = campos.limitar(QLineEdit(), campos.TEXTO)
         self.nota.setPlaceholderText("Opcional")
         self.formulario.addRow("Jugador", etiqueta(f"#{fila.jugador.numero} {fila.jugador.nombre}"))
         self.adeudo = alerta_adeudo(con, fila.jugador.id, "Quedó pendiente de antes. Puedes reingresarlo, pero "
@@ -510,7 +514,7 @@ class PestanaJugadores(QWidget):
         super().__init__()
         self.con, self.sesion, self.al_cambiar = con, sesion, al_cambiar
         caja = caja_pestana(self)
-        self.buscar = QLineEdit()
+        self.buscar = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.buscar.setPlaceholderText("Buscar por nombre, número, tutor, teléfono o CURP")
         self.buscar.setClearButtonEnabled(True)
         self.buscar.setMinimumWidth(340)
@@ -716,7 +720,7 @@ class PestanaTutores(QWidget):
         super().__init__()
         self.con, self.sesion, self.al_cambiar = con, sesion, al_cambiar
         caja = caja_pestana(self)
-        self.buscar = QLineEdit()
+        self.buscar = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.buscar.setPlaceholderText("Buscar por tutor, teléfono o nombre de sus hijos")
         self.buscar.setClearButtonEnabled(True)
         self.buscar.setMinimumWidth(340)

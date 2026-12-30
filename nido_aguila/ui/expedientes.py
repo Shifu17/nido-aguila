@@ -17,6 +17,7 @@ from nido_aguila.servicios.jugadores import FilaJugador
 from nido_aguila.servicios.texto import cuenta
 from nido_aguila.servicios.tiempo import fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui import campos
 from nido_aguila.ui.comun import (CampoFecha, ajustar_columnas, barra, boton, celda, confirmar,
                                   dato_seleccionado, encabezado, error, etiqueta, paso, tabla)
 from nido_aguila.ui.documentos import abrir_archivo
@@ -198,7 +199,7 @@ class PaginaDocumentos(QWidget):
         izquierda = QVBoxLayout()
         izquierda.setSpacing(10)
         izquierda.addWidget(paso(1, "Elige al jugador"))
-        self.buscar = QLineEdit()
+        self.buscar = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.buscar.setPlaceholderText("Nombre, número, tutor, teléfono o CURP")
         self.buscar.setClearButtonEnabled(True)
         self.categoria = QComboBox()

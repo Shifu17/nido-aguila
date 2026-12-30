@@ -18,6 +18,7 @@ from nido_aguila.red.remota import es_remota
 from nido_aguila.servicios import ajustes, equipos, respaldo, usuarios
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui import campos
 from nido_aguila.ui.ajustes import DialogoClave, PaginaAjustes
 from nido_aguila.ui.avisos import PaginaAvisos
 from nido_aguila.ui.ayuda import DialogoAyuda
@@ -25,7 +26,7 @@ from nido_aguila.ui.busqueda import PaginaBusqueda
 from nido_aguila.ui.carga import PaginaCarga
 from nido_aguila.ui.cargos import PaginaCargos
 from nido_aguila.ui.cobro import PaginaCobro
-from nido_aguila.ui.comun import boton, confirmar, conservar_tablas, etiqueta, fila_logos, icono
+from nido_aguila.ui.comun import boton, confirmar, conservar_tablas, error, etiqueta, fila_logos, icono
 from nido_aguila.ui.expedientes import PaginaDocumentos
 from nido_aguila.ui.inicio import PaginaInicio
 from nido_aguila.ui.jugadores import PaginaJugadores
@@ -70,7 +71,7 @@ class VentanaPrincipal(QMainWindow):
         franja.setFixedHeight(6)
         menu.addWidget(franja)
         menu.addSpacing(8)
-        self.buscador = QLineEdit()
+        self.buscador = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.buscador.setObjectName("buscadorGlobal")
         self.buscador.setPlaceholderText("Buscar…  (Ctrl+B)")
         self.buscador.addAction(icono("search", MENU_GRUPO), QLineEdit.ActionPosition.LeadingPosition)
@@ -150,6 +151,12 @@ class VentanaPrincipal(QMainWindow):
         self.reloj_usb.timeout.connect(self._copiar_a_usb)
         if not es_remota(con):
             self.reloj_usb.start(2 * 60 * 1000)
+        # Respaldo de cada hora: se revisa cada 5 minutos si ya toca.
+        self._falla_respaldo_avisada = False
+        self.reloj_respaldo = QTimer(self)
+        self.reloj_respaldo.timeout.connect(self._respaldo_cada_hora)
+        if not es_remota(con):
+            self.reloj_respaldo.start(5 * 60 * 1000)
         # Lo que cambia en la otra computadora se ve aquí solo, en un par de segundos.
         self._marca = ""
         self._falta_al_dia = False
@@ -391,6 +398,14 @@ class VentanaPrincipal(QMainWindow):
 
     def _copiar_a_usb(self) -> None:
         respaldo.copiar_a_usb(self.con)
+
+    def _respaldo_cada_hora(self) -> None:
+        try:
+            respaldo.cada_hora(self.con)
+        except (ErrorUsuario, sqlite3.Error) as e:
+            if not self._falla_respaldo_avisada:        # una sola vez: se sigue intentando sin interrumpir
+                self._falla_respaldo_avisada = True
+                error(self, f"{e}\n\nRevisa el espacio en disco. Tus datos no se tocaron.")
 
     def _cerrar_sesion(self) -> None:
         self.cerrar_sesion_pedido = True

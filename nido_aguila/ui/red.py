@@ -19,6 +19,7 @@ from nido_aguila.servicios import ajustes, equipos
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.tiempo import fecha_corta
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui import campos
 from nido_aguila.ui.comun import (Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana, celda, confirmar,
                                   dato_seleccionado, error, etiqueta, segun_seleccion, tabla)
 
@@ -75,11 +76,11 @@ class DialogoConectar(Formulario):
         super().__init__(padre, "Conectar a la computadora principal")
         self.setMinimumWidth(500)
         self.vinculo: Vinculo | None = None
-        self.direccion = QLineEdit(direccion)
+        self.direccion = campos.limitar(QLineEdit(direccion), campos.TEXTO)
         self.direccion.setPlaceholderText("Por ejemplo 192.168.1.20 o CAJA-PRINCIPAL")
-        self.codigo = QLineEdit()
+        self.codigo = campos.codigo(QLineEdit(), 3)
         self.codigo.setPlaceholderText("ABCD-EFGH-JKLM")
-        self.nombre = QLineEdit(socket.gethostname())
+        self.nombre = campos.limitar(QLineEdit(socket.gethostname()), campos.CORTO)
         self.formulario.addRow(etiqueta(DONDE_CODIGO + " Ahí mismo aparecen su nombre y su dirección.", "ayuda"))
         self.formulario.addRow("Computadora principal", self.direccion)
         self.formulario.addRow("Código", self.codigo)

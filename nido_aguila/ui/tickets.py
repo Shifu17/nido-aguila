@@ -77,7 +77,7 @@ class PestanaImpresora(QWidget):
         for mm in miniprinter.PUNTOS:
             self.papel.addItem(f"{mm} mm", mm)
         self.copias = QComboBox()
-        self.copias.addItem("Dos: una para el tutor y otra para el club", 2)
+        self.copias.addItem("Dos: original para el club y copia para el tutor", 2)
         self.copias.addItem("Una: solo para el tutor", 1)
         self.buscar = boton("Buscar otra vez")
         self.buscar.setToolTip("Si acabas de conectar o instalar la impresora")

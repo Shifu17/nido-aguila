@@ -69,6 +69,24 @@ def test_otros_tipos_guardan_10(con, reloj):
     assert [x.tipo for x in r.listar(con)].count("diario") == 1
 
 
+def test_cada_hora_solo_si_hubo_cambios(con, admin, reloj):
+    r.automatico(con)
+    j.guardar_tutor(con, admin, j.Tutor(None, "Ana López", "8441234567"))
+    reloj["t"] += timedelta(minutes=59)
+    assert r.cada_hora(con) is None                        # todavía no pasa una hora
+    reloj["t"] += timedelta(minutes=1)
+    nuevo = r.cada_hora(con)
+    assert nuevo is not None and nuevo.tipo_texto == "Cada hora"
+    reloj["t"] += timedelta(hours=3)
+    assert r.cada_hora(con) is None                        # nadie guardó nada
+    for i in range(12):
+        reloj["t"] += timedelta(hours=1)
+        j.guardar_tutor(con, admin, j.Tutor(None, f"Tutor {i}", f"84412300{i:02}"))
+        assert r.cada_hora(con) is not None
+    tipos = [x.tipo for x in r.listar(con)]
+    assert tipos.count("cada-hora") == r.CONSERVAR_OTROS and tipos.count("diario") == 1
+
+
 def test_respaldo_manual_solo_admin(con, admin, cajero, reloj):
     with pytest.raises(ErrorPermiso):
         r.respaldar_manual(con, cajero)

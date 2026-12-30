@@ -2,6 +2,8 @@
 from datetime import date
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from nido_aguila.servicios import ficha_medica
@@ -137,6 +139,28 @@ def test_inscribir_sin_tutor_o_con_fecha_mala(con, cajero, familia, mensajes):
     d.nacimiento.setText("31/02/2015")
     d._intentar()
     assert "no existe" in d.mensaje.text() and d.result() == 0
+
+
+def test_buscar_tutor_no_cambia_lo_escrito(con, cajero, app):
+    """Con «lo», «Saúl López» quedaba «loúl López»."""
+    saul = svc.guardar_tutor(con, cajero, svc.Tutor(None, "Saúl López", "8441112233"))
+    svc.guardar_tutor(con, cajero, svc.Tutor(None, "Ana Peña", "8449998877"))
+    s = ui.SelectorTutor(con)
+    s.show()
+    s.setFocus()
+    for texto in ("lo", "LOPEZ", "saul l", "111"):
+        linea = s.lineEdit()
+        assert linea is not None
+        linea.clear()
+        QTest.keyClicks(linea, texto)
+        assert s.currentText() == texto and s.tutor_id() is None
+        c = s.completer()
+        assert c is not None and c.completionCount() == 1 and c.currentCompletion().startswith("Saúl López")
+        lista = c.popup()
+        assert lista is not None
+    lista.setCurrentIndex(lista.model().index(0, 0))
+    QTest.keyClick(lista, Qt.Key.Key_Return)                # se elige de la lista
+    assert s.currentText().startswith("Saúl López · ") and s.tutor_id() == saul
 
 
 def test_editar_jugador(con, cajero, familia, mensajes):

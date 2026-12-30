@@ -16,6 +16,7 @@ from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import buscar_jugadores
 from nido_aguila.servicios.tiempo import MESES, hoy
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui import campos
 from nido_aguila.ui.red import PestanaComputadoras
 from nido_aguila.ui.tickets import PestanaImpresora
 from nido_aguila.ui.comun import (CampoDinero, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana,
@@ -77,7 +78,7 @@ class PestanaGeneral(QWidget):
         caja = caja_pestana(self)
         g = ajustes.leer_general(con)
 
-        self.nombre = QLineEdit(g.club_nombre)
+        self.nombre = campos.limitar(QLineEdit(g.club_nombre), campos.NOMBRE)
         self.dia = QSpinBox()
         self.dia.setRange(1, 28)
         self.dia.setValue(g.dia_vencimiento)
@@ -85,11 +86,11 @@ class PestanaGeneral(QWidget):
         self.aviso.setRange(0, 15)
         self.aviso.setSuffix(" días antes")
         self.aviso.setValue(g.dias_aviso)
-        self.domicilio = QLineEdit(g.domicilio)
+        self.domicilio = campos.limitar(QLineEdit(g.domicilio), campos.TEXTO)
         self.domicilio.setPlaceholderText("Calle, número, colonia y ciudad")
-        self.telefono = QLineEdit(g.telefono)
+        self.telefono = campos.telefono(QLineEdit(g.telefono))
         self.telefono.setPlaceholderText("Teléfono o WhatsApp del club")
-        self.grupo = QLineEdit(g.grupo_whatsapp)
+        self.grupo = campos.limitar(QLineEdit(g.grupo_whatsapp), campos.TEXTO)
         self.grupo.setPlaceholderText("https://chat.whatsapp.com/…")
         self.grupo.setToolTip("En WhatsApp: abre el grupo, toca su nombre y elige «Invitar mediante enlace»")
         self.grupo.setMaximumWidth(420)
@@ -167,7 +168,7 @@ class DialogoCategoria(Formulario):
         self.original = categoria or ajustes.Categoria(None, "", None, None, orden=99)
         c = self.original
         anio = hoy().year
-        self.nombre = QLineEdit(c.nombre)
+        self.nombre = campos.limitar(QLineEdit(c.nombre), campos.NOMBRE)
         self.por_anio = QCheckBox("Se asigna por año de nacimiento")
         self.por_anio.setChecked(c.por_anio or categoria is None)
         self.desde, self.hasta = QSpinBox(), QSpinBox()
@@ -267,10 +268,10 @@ class DialogoGrupo(Formulario):
         if grupo:
             self.categoria.setCurrentIndex(self.categoria.findData(grupo.categoria_id))
             self.categoria.setEnabled(False)
-        self.nombre = QLineEdit(grupo.nombre if grupo else "")
+        self.nombre = campos.limitar(QLineEdit(grupo.nombre if grupo else ""), campos.CORTO)
         self.nombre.setPlaceholderText("A, B, Tarde…")
-        self.entrenador = QLineEdit(grupo.entrenador if grupo else "")
-        self.horario = QLineEdit(grupo.horario if grupo else "")
+        self.entrenador = campos.limitar(QLineEdit(grupo.entrenador if grupo else ""), campos.NOMBRE)
+        self.horario = campos.limitar(QLineEdit(grupo.horario if grupo else ""), campos.NOMBRE)
         self.horario.setPlaceholderText("Lunes y miércoles, 5 a 6 pm")
         self.activo = QCheckBox("Activo")
         self.activo.setChecked(grupo.activo if grupo else True)
@@ -480,7 +481,7 @@ class DialogoTipoDocumento(Formulario):
         super().__init__(padre, "Nuevo documento" if tipo is None else "Editar documento")
         self.con, self.sesion = con, sesion
         self.original = tipo or documentos.TipoDocumento(None, "")
-        self.nombre = QLineEdit(self.original.nombre)
+        self.nombre = campos.limitar(QLineEdit(self.original.nombre), campos.NOMBRE)
         self.activo = QCheckBox("Se le pide a los jugadores")
         self.activo.setChecked(self.original.activo)
         self.formulario.addRow("Documento", self.nombre)
@@ -537,7 +538,7 @@ class DialogoConcepto(Formulario):
         self.con, self.sesion = con, sesion
         self.original = concepto or ajustes.Concepto(None, "", "otro", 0, False)
         c = self.original
-        self.nombre = QLineEdit(c.nombre)
+        self.nombre = campos.limitar(QLineEdit(c.nombre), campos.NOMBRE)
         self.tipo = QComboBox()
         if concepto is None:
             self.tipo.addItem("Otro (torneo, viaje…)", "otro")
@@ -611,14 +612,14 @@ class DialogoUsuario(Formulario):
                  usuario: usuarios.Usuario | None) -> None:
         super().__init__(padre, "Nuevo usuario" if usuario is None else "Editar usuario")
         self.con, self.sesion, self.original = con, sesion, usuario
-        self.nombre = QLineEdit(usuario.nombre if usuario else "")
+        self.nombre = campos.limitar(QLineEdit(usuario.nombre if usuario else ""), campos.NOMBRE)
         self.rol = QComboBox()
         for clave, texto in usuarios.ROLES.items():
             self.rol.addItem(texto, clave)
         self.rol.setCurrentIndex(max(0, self.rol.findData(usuario.rol if usuario else "cajero")))
         self.formulario.addRow("Nombre", self.nombre)
         if usuario is None:
-            self.usuario = QLineEdit()
+            self.usuario = campos.usuario(QLineEdit())
             self.clave, self.confirmacion = QLineEdit(), QLineEdit()
             for c in (self.clave, self.confirmacion):
                 c.setEchoMode(QLineEdit.EchoMode.Password)

@@ -88,9 +88,9 @@ aplica primero a lo más antiguo.</li>
 <li>Elige efectivo, transferencia o depósito. En efectivo, escribe cuánto recibiste y te dice el <b>cambio</b>. En los
 otros, anota la referencia.</li>
 <li>Presiona el botón amarillo «Cobrar». El programa pide confirmar.</li>
-<li>Se abre el recibo con dos copias en una hoja: «Imprimir…» y corta a la mitad. La de arriba es del tutor; la de
-abajo, del club. Con impresora de tickets: «Imprimir tickets», y salen cortados, primero el del tutor y luego el del
-club.</li>
+<li>Se abre el recibo con dos copias en una hoja: «Imprimir…» y corta a la mitad. La de arriba es el
+original del club; la de abajo, la copia del tutor. Con impresora de tickets: «Imprimir tickets», y salen cortados,
+primero el original y luego la copia del tutor.</li>
 </ol>
 <h3>Me equivoqué al cobrar</h3>
 <p>Un recibo no se borra. En la pestaña «Recibos» un administrador lo elige, presiona «Cancelar recibo» y escribe el
@@ -279,7 +279,8 @@ casilla, elígela, presiona «Imprimir prueba» y luego «Guardar impresora». S
 """),
     Tema("respaldos", "Respaldos y actualizaciones", """
 <ul>
-<li>El programa se respalda solo al abrir y al cerrar.</li>
+<li>Cada cobro y cada cambio se guarda en el momento. Además, el programa se respalda solo al abrir, cada hora (si hubo
+cambios) y al cerrar.</li>
 <li>Conecta la <b>USB del club</b> por lo menos una vez a la semana: la copia se hace sola. Guárdala en un lugar
 seguro, porque lleva datos de menores.</li>
 <li>Para regresar a un respaldo, un administrador entra a «Respaldos» (en el grupo «Sistema» del menú) y presiona «Restaurar…».</li>
@@ -406,7 +407,7 @@ FIGURAS: dict[str, tuple[Figura, ...]] = {
             "Si salió bien, presiona «Guardar impresora».")),
     ),
     "respaldos": (Figura("respaldos.png", "Respaldos", (
-        "Los respaldos: se hacen solos al abrir y al cerrar el programa.",
+        "Los respaldos: se hacen solos al abrir, cada hora y al cerrar el programa.",
         "«Respaldar ahora» antes de hacer algo delicado.",
         "«Elegir USB…»: la USB del club. Cada vez que la conectes se copian solos.",
         "«Restaurar…»: regresa los datos a como estaban en el respaldo elegido.",

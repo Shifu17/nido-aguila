@@ -265,7 +265,7 @@ def test_pantallas_abren_desde_la_segunda_pc(con, vinculo, admin, familia, monke
     sesion = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
     v = VentanaPrincipal(remota, sesion)
     assert "respaldos" not in v.botones and "carga" in v.botones   # los respaldos se hacen en la principal
-    assert not v.reloj_usb.isActive()
+    assert not v.reloj_usb.isActive() and not v.reloj_respaldo.isActive()
     for clave in v.botones:
         v.ir(clave)
         app.processEvents()

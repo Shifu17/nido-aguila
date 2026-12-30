@@ -24,7 +24,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 **Club Nido Águila** es un sistema de escritorio a la medida para la administración del club. Funciona en la computadora del club, **sin internet y sin pagos mensuales**: lleva el registro de las familias inscritas, genera las mensualidades con becas y descuentos, cobra con recibo foliado, avisa a los padres por WhatsApp y entrega reportes listos en Excel y PDF.
 
-> **Estado al 30 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club, la interfaz renovada, la opción de trabajar en **dos computadoras al mismo tiempo** y los recibos en **impresora de tickets** (versión **1.7.2**).
+> **Estado al 30 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club, la interfaz renovada, la opción de trabajar en **dos computadoras al mismo tiempo** y los recibos en **impresora de tickets** (versión **1.7.3**).
 > Falta la instalación en la computadora del club y la capacitación del personal.
 
 <p align="center"><img src="docs/capturas/inicio.png" alt="Pantalla de inicio" width="92%"></p>
@@ -56,7 +56,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 </tr>
 <tr>
 <td align="center"><sub><b>Cobro por familia:</b> varios hijos y meses en un solo recibo, abonos y cálculo de cambio</sub></td>
-<td align="center"><sub><b>Recibo en hoja carta:</b> original para el tutor y copia para la administración</sub></td>
+<td align="center"><sub><b>Recibo en hoja carta:</b> original para la administración y copia para el tutor</sub></td>
 </tr>
 <tr>
 <td><img src="docs/capturas/jugadores.png" alt="Jugadores"></td>
@@ -123,7 +123,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 - **Cuentas exactas al centavo**: el corte de caja siempre cuadra con los recibos.
 - **Cada persona con su usuario.** Roles de *Administrador* y *Cajero*; el recibo y el corte muestran quién cobró, y solo un administrador cancela.
 - **Datos de menores protegidos.** La ficha médica solo la ven los administradores y cada consulta queda en la bitácora, conforme a la LFPDPPP.
-- **Los datos se quedan en el club**, con respaldo diario automático (30 días) y copia a la USB del club.
+- **Los datos se quedan en el club**, con respaldo automático cada hora y diario (30 días) y copia a la USB del club.
 - **Dos computadoras sin salir del club.** La segunda computadora se conecta a la principal solo por la red local, con conexión cifrada y después de emparejarlas con un código de un solo uso; un administrador puede desconectarla en cualquier momento.
 
 ## Instalación
@@ -142,6 +142,7 @@ La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el p
 
 | Versión | Fecha | Cambios |
 |:-:|:-:|---|
+| **1.7.3** | 30/12/2026 | **Recibos**: primero el original para el club y después la copia para el tutor. **Respaldo cada hora** si hubo cambios, además del diario. **Buscar al tutor o al jugador**: se abre una lista al escribir, con o sin acentos, y lo escrito ya no se mezcla con el nombre. **Campos con límite**: teléfono de 10 números, CURP de 18, importes solo con números |
 | **1.7.2** | 30/12/2026 | **Dos computadoras al día**: lo que se guarda en una aparece solo en la otra en un par de segundos, sin salir de la pantalla y sin perder lo que se está capturando. Conexión más rápida entre las dos. **Ticket más fácil de leer**: letra más grande y gruesa, lo que se pagó en grande con MXN, y sin la cantidad con letra ni la firma y el sello |
 | **1.7.1** | 29/12/2026 | **Dos computadoras**: corregido el permiso de Windows, que no quedaba aunque se aceptara. En **Ajustes → Computadoras** se elige si la computadora es la principal o está enlazada a otra, cuando sea y sin reinstalar |
 | **1.7.0** | 29/12/2026 | **Recibos en impresora de tickets** (miniprinter de 80 o 58 mm): un ticket para el tutor y otro para el club, con corte de papel. Se elige en cada computadora en **Ajustes → Impresora**; la hoja carta y el PDF siguen disponibles |

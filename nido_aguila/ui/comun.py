@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import Protocol
 
 from PySide6.QtCore import QByteArray, QModelIndex, QPersistentModelIndex, QRect, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFocusEvent, QFont, QFontMetrics, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel,
-                               QLineEdit, QMessageBox, QPushButton, QStyle, QStyledItemDelegate,
+from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFormLayout, QFrame,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QStyle, QStyledItemDelegate,
                                QStyleOptionViewItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from nido_aguila.paleta import COLOR_ESTADO, MARINO, SUAVE
@@ -22,6 +22,7 @@ from nido_aguila.servicios.dinero import a_centavos, formato
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.servicios.jugadores import normalizar
 from nido_aguila.servicios.tiempo import leer_fecha
+from nido_aguila.ui import campos
 
 
 class Navegador(Protocol):
@@ -145,13 +146,49 @@ def fila_logos(rutas: Sequence[Path], lado: int, separacion: int = 14) -> QWidge
     return fila
 
 
+ROL_BUSCAR = Qt.ItemDataRole.UserRole + 50       # el texto del renglón sin acentos ni mayúsculas
+
+
+class Sugerencias(QCompleter):
+    """Lista que se abre al escribir en un combo, con los renglones que tienen ese texto en cualquier parte.
+
+    Lo escrito no cambia hasta que se elige uno: completar dentro del renglón solo sirve por el principio
+    (con «lo», «Saúl López» quedaba «loúl López»). El combo se llena con `agregar_sugerencia`."""
+
+    def __init__(self, combo: QComboBox) -> None:
+        super().__init__(combo.model(), combo)
+        self.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.setCompletionRole(ROL_BUSCAR)
+        self.setMaxVisibleItems(10)
+
+    def splitPath(self, texto: str) -> list[str]:  # noqa: N802 (nombre de Qt)
+        return [normalizar(texto.strip())]
+
+    def pathFromIndex(self, indice: QModelIndex | QPersistentModelIndex) -> str:  # noqa: N802 (nombre de Qt)
+        return str(indice.data(Qt.ItemDataRole.DisplayRole) or "")
+
+
+def agregar_sugerencia(combo: QComboBox, texto: str, dato: object) -> None:
+    combo.addItem(texto, dato)
+    combo.setItemData(combo.count() - 1, normalizar(texto), ROL_BUSCAR)
+
+
 class CampoDinero(QLineEdit):
     """Campo de pesos: muestra '$600.00' y entrega centavos."""
 
     def __init__(self, centavos: int = 0) -> None:
         super().__init__(formato(centavos))
+        campos.dinero(self)
         self.setPlaceholderText("$0.00")
         self.setAlignment(Qt.AlignmentFlag.AlignRight)
+
+    def focusInEvent(self, evento: QFocusEvent) -> None:  # noqa: N802 (nombre de Qt)
+        """Al entrar con un clic queda todo seleccionado: se escribe el importe nuevo sin borrar el «$0.00»."""
+        super().focusInEvent(evento)
+        if evento.reason() == Qt.FocusReason.MouseFocusReason:
+            QTimer.singleShot(0, self, self.selectAll)      # después de que el clic ponga el cursor
 
     def centavos(self) -> int:
         """Lanza ValueError con un mensaje para el usuario si el importe no es válido."""

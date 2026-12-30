@@ -10,6 +10,7 @@ from nido_aguila.servicios import inventario as inv
 from nido_aguila.servicios.texto import cuenta, plural
 from nido_aguila.servicios.tiempo import fecha_corta, hoy
 from nido_aguila.servicios.usuarios import Sesion
+from nido_aguila.ui import campos
 from nido_aguila.ui.comun import (CampoFecha, Formulario, ajustar_columnas, aviso, barra, boton, caja_pestana, celda,
                                   dato_seleccionado, encabezado, etiqueta, segun_seleccion, tabla)
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
@@ -35,12 +36,12 @@ class DialogoArticulo(Formulario):
                  articulo: inv.Articulo | None = None) -> None:
         super().__init__(padre, "Editar artículo" if articulo else "Nuevo artículo")
         self.con, self.sesion, self.articulo = con, sesion, articulo
-        self.nombre = QLineEdit(articulo.nombre if articulo else "")
+        self.nombre = campos.limitar(QLineEdit(articulo.nombre if articulo else ""), campos.NOMBRE)
         self.nombre.setPlaceholderText("Balones del 5, conos, petos…")
         self.minimo = _piezas(minimo=0)
         self.minimo.setValue(articulo.minimo if articulo else 0)
         self.minimo.setToolTip("Si hay menos piezas, el inicio avisa que hay que comprar. 0 = sin aviso.")
-        self.notas = QLineEdit(articulo.notas if articulo else "")
+        self.notas = campos.limitar(QLineEdit(articulo.notas if articulo else ""), campos.NOTA)
         self.notas.setPlaceholderText("Opcional: dónde se guarda, marca…")
         self.formulario.addRow("Nombre", self.nombre)
         self.formulario.addRow("Mínimo", self.minimo)
@@ -78,7 +79,7 @@ class DialogoMovimiento(Formulario):
         self.formulario.addRow("Hay", etiqueta(en_bodega))
         self.cantidad = _piezas(minimo=0 if tipo == "ajuste" else 1,
                                 maximo=max(1, articulo.disponible) if tipo == "baja" else inv.MAX_PIEZAS)
-        self.motivo = QLineEdit()
+        self.motivo = campos.limitar(QLineEdit(), campos.TEXTO)
         if tipo == "entrada":
             self.formulario.addRow("Piezas que llegan", self.cantidad)
             self.motivo.setPlaceholderText("Compra, donación de…")
@@ -115,11 +116,11 @@ class DialogoPrestamo(Formulario):
         self.con, self.sesion, self.articulo = con, sesion, articulo
         self.formulario.addRow("Artículo", etiqueta(f"{articulo.nombre} · {articulo.disponible} disponibles"))
         self.cantidad = _piezas(maximo=max(1, articulo.disponible))
-        self.a_quien = QLineEdit()
+        self.a_quien = campos.limitar(QLineEdit(), campos.NOMBRE)
         self.a_quien.setPlaceholderText("Entrenador, categoría o persona")
         self.devolver = CampoFecha()
         self.devolver.setPlaceholderText("dd/mm/aaaa (opcional)")
-        self.notas = QLineEdit()
+        self.notas = campos.limitar(QLineEdit(), campos.TEXTO)
         self.notas.setPlaceholderText("Opcional: para qué es")
         self.formulario.addRow("Piezas", self.cantidad)
         self.formulario.addRow("A quién", self.a_quien)

@@ -17,11 +17,11 @@ La demo anterior quedó guardada en la etiqueta de git `demo-final` (se puede co
 | Mensualidad | **Una sola para todo el club** (cambio del 23 dic 2026; antes, una cuota por categoría). Se cambia en Ajustes → Conceptos |
 | Becas | Porcentaje por jugador (50%, 100%…), con motivo y vigencia |
 | Beca + hermanos | Se aplica **solo el descuento mayor**, nunca se suman |
-| Recibo | Hoja carta con **dos recibos iguales**: "Original — Tutor" y "Copia — Administración". El PDF es igual |
+| Recibo | Hoja carta con **dos recibos iguales**: "Original — Administración" y "Copia — Tutor" (cambio del 30 dic 2026; antes el original era del tutor). El PDF es igual |
 | Conceptos de cobro | Mensualidad, inscripción anual, uniforme y cargos extra, y otros conceptos configurables (torneos, viajes…) |
 | Ficha médica | Básica (tipo de sangre, alergias, padecimientos, medicamentos, seguro/servicio médico, notas) + **certificado médico** con fecha de vencimiento y aviso. Solo la ven los administradores |
 | Parte 11 | El club no lleva Excel: se cambia por **captura de saldos iniciales** (qué meses de 2026 ya pagó cada jugador). Mismo precio |
-| Respaldo | Diario automático en carpeta local (se guardan 30) + copia a USB cuando está conectada; aviso si lleva varios días sin USB |
+| Respaldo | Diario automático en carpeta local (se guardan 30), cada hora si hubo cambios (se guardan 10; desde el 30 dic 2026) + copia a USB cuando está conectada; aviso si lleva varios días sin USB |
 | Actualizaciones | Se actualiza **solo, sin preguntar** (cambio del 8 dic 2026; antes preguntaba): al abrir, antes del inicio de sesión, revisa GitHub Releases, descarga con barra de avance, respalda, instala y se reabre (cambio del 23 dic 2026; antes, al cerrar). Con «Entrar sin esperar» se instala al cerrar. Desde Ajustes se puede instalar en el momento |
 
 **Supuestos (se pueden cambiar):** número de jugador automático y editable; el respaldo y el aviso de privacidad se generan en PDF; la credencial con QR, la asistencia y el resto de opcionales quedan fuera.
@@ -224,7 +224,8 @@ Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»
 | No usar | `data` | No sirve para una app de escritorio y llena el contexto; conviene desactivarlo mientras se trabaja aquí |
 - **9 dic 2026 — versión 1.0.2:** el repositorio pasa a llamarse `nido-aguila` (sin «demo»). Antes de renombrarlo se publicó la 1.0.2, que busca actualizaciones por el número del repositorio y acepta descargas con el nombre viejo y el nuevo; las copias 1.0.0/1.0.1 solo conocen el nombre viejo. README para el cliente con capturas nuevas (escudos de los dos clubes), estado al día y novedades.
 
-## Pendientes del club
+- **Recibos, respaldos y búsqueda (30 dic 2026, versión 1.7.3):** el original del recibo es del club y sale primero; la copia es del tutor (también en la hoja carta; con un solo ticket sale la del tutor). Respaldo cada hora con el programa abierto, solo si hubo cambios (se guardan 10). Al escribir en la caja de tutor o de jugador se abre una lista y lo escrito ya no se mezcla con el nombre. Los campos ya no dejan escribir de más (`ui/campos.py`): teléfono 10 números, CURP 18, RFC 13, importes y porcentajes solo con números, y largo máximo en los demás.
+- **Restablecer el sistema (29 dic 2026,
 
 - Categorías de la temporada y cuota de cada una.
 - Día de vencimiento y con cuántos días de anticipación se avisa.

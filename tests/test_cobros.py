@@ -189,7 +189,7 @@ def test_html_del_recibo(con, admin, cajero, familia):
     a = cobros.adeudos_de_tutor(con, familia["ana"])
     pago = cobros.cobrar(con, cajero, familia["ana"], {a[0].id: 54000, a[1].id: 10000}, "transferencia", "SPEI 99")
     hojas = recibos.htmls_recibo(ajustes.leer_general(con), cobros.obtener_recibo(con, pago))
-    assert len(hojas) == 2 and "Original — Tutor" in hojas[0] and "Copia — Administración" in hojas[1]
+    assert len(hojas) == 2 and "Original — Administración" in hojas[0] and "Copia — Tutor" in hojas[1]
     h = hojas[0]
     assert "Folio 0001/26" in h and "Ana López" in h and "SEISCIENTOS CUARENTA PESOS 00/100 M.N." in h
     assert "Ref. SPEI 99" in h and "María Caja" in h and "Queda pendiente de estos conceptos: $500.00" in h

@@ -21,6 +21,7 @@ def imagen_ticket(html: str, puntos: int) -> QImage:
     """El ticket a tamaño real de la impresora (un pixel es un punto), solo negro y blanco."""
     letra = QFont("Segoe UI")
     letra.setPixelSize(recibos.letra_ticket(puntos))
+    letra.setWeight(QFont.Weight.DemiBold)      # el trazo normal sale tenue en papel térmico
     letra.setStyleStrategy(QFont.StyleStrategy.NoAntialias)     # sin grises: en papel térmico se ven sucios
     documento = QTextDocument()
     documento.setDocumentMargin(0)

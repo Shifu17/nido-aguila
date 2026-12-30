@@ -61,10 +61,11 @@ def test_ticket_dice_lo_mismo_que_el_recibo(con, admin, cajero, datos, puntos):
     club = ajustes.leer_general(con)
     tutor, archivo = recibos.htmls_ticket(club, cobros.obtener_recibo(con, pago), puntos, 2, ajustes.logos(con))
     assert "Original — Tutor" in tutor and "Copia — Administración" in archivo
-    for texto in ("0002/26", "Ana López", "Luis López", "$100.00", "CIEN PESOS 00/100 M.N.", "SPEI 99", "María Caja",
+    for texto in ("0002/26", "Ana López", "Luis López", "$100.00 MXN", "SPEI 99", "María Caja",
                   "Queda pendiente de estos conceptos: $500.00", "escudo.png", "nazario.png"):
         assert texto in tutor
-    assert "CANCELADO" not in tutor
+    for texto in ("CANCELADO", "Son:", "PESOS", "Firma"):
+        assert texto not in tutor
     cancelado = recibos.htmls_ticket(club, cobros.obtener_recibo(con, datos["pago"]), puntos, 1)
     assert len(cancelado) == 1
     assert "RECIBO CANCELADO" in cancelado[0] and "Error &lt;de&gt; captura" in cancelado[0]

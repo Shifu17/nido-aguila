@@ -98,12 +98,12 @@ def htmls_recibo(club: General, r: Recibo, logos: Sequence[Path] = ()) -> list[s
 
 def letra_ticket(puntos: int) -> int:
     """Alto de la letra normal: un poco más chica en papel de 58 mm."""
-    return 26 if puntos >= 500 else 22
+    return 30 if puntos >= 500 else 24
 
 
 def _raya() -> str:
     return ("<table width='100%' cellspacing='0' cellpadding='0' style='border-collapse: collapse;'><tr>"
-            "<td style='border-top: 2px solid #000000; font-size: 8px;'>&nbsp;</td></tr></table>")
+            "<td style='border-top: 3px solid #000000; font-size: 8px;'>&nbsp;</td></tr></table>")
 
 
 def _dos_lados(izquierda: str, derecha: str) -> str:
@@ -132,24 +132,22 @@ def html_ticket(club: General, r: Recibo, copia: str, puntos: int, logos: Sequen
                      f"{escape(r.motivo_cancelacion or '')}</div>" + _raya())
     renglones = "".join(
         f"<div><b>{escape(linea.jugador)}</b> #{linea.numero}</div>"
-        + _dos_lados(escape(linea.descripcion), formato(linea.monto))
+        + _dos_lados(escape(linea.descripcion), f"<b>{formato(linea.monto)}</b>")
         + (_dos_lados("Queda debiendo", formato(linea.saldo)) if linea.saldo else "")
         for linea in r.lineas)
     referencia = f"<div>Referencia: {escape(r.referencia)}</div>" if r.referencia else ""
     saldo = (f"<b>Queda pendiente de estos conceptos: {formato(r.saldo)}</b>" if r.saldo
              else "Estos conceptos quedan pagados.")
-    total = f"<span style='font-size: {grande}px; font-weight: bold;'>"
+    total = f"<div align='center' style='font-size: {letra_ticket(puntos) * 8 // 5}px; font-weight: bold;'>"
     return (f"<html><body style='color: #000000;'>{_encabezado_ticket(club, puntos, logos)}{_raya()}"
             f"<div align='center' style='font-size: {grande}px; font-weight: bold;'>RECIBO DE PAGO {r.folio}</div>"
             f"<div align='center'>{fecha_corta(r.fecha)} {r.fecha[11:16]}</div>"
             f"<div align='center'>{escape(copia)}</div>{_raya()}{cancelado}"
             f"<div>Recibimos de <b>{escape(r.tutor)}</b></div><div>Tel. {telefono_texto(r.telefono)}</div>{_raya()}"
             f"{renglones}{_raya()}"
-            f"{_dos_lados(total + 'TOTAL</span>', total + formato(r.total) + '</span>')}"
-            f"<div>Son: {con_letra(r.total)}</div>{_raya()}"
+            f"<div align='center'><b>PAGÓ</b></div>{total}{formato(r.total)} MXN</div>{_raya()}"
             f"<div>Forma de pago: {r.metodo_texto}</div>{referencia}<div>Cobró: {escape(r.cobro)}</div>"
-            f"<div>{saldo}</div><div style='font-size: 80px;'>&nbsp;</div>{_raya()}"
-            "<div align='center'>Firma y sello de recibido</div></body></html>")
+            f"<div>{saldo}</div></body></html>")
 
 
 def htmls_ticket(club: General, r: Recibo, puntos: int, copias: int, logos: Sequence[Path] = ()) -> list[str]:

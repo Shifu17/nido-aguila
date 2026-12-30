@@ -142,7 +142,7 @@ La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el p
 
 | Versión | Fecha | Cambios |
 |:-:|:-:|---|
-| **1.7.2** | 30/12/2026 | **Dos computadoras al día**: lo que se guarda en una aparece solo en la otra en un par de segundos, sin salir de la pantalla y sin perder lo que se está capturando. Conexión más rápida entre las dos |
+| **1.7.2** | 30/12/2026 | **Dos computadoras al día**: lo que se guarda en una aparece solo en la otra en un par de segundos, sin salir de la pantalla y sin perder lo que se está capturando. Conexión más rápida entre las dos. **Ticket más fácil de leer**: letra más grande y gruesa, lo que se pagó en grande con MXN, y sin la cantidad con letra ni la firma y el sello |
 | **1.7.1** | 29/12/2026 | **Dos computadoras**: corregido el permiso de Windows, que no quedaba aunque se aceptara. En **Ajustes → Computadoras** se elige si la computadora es la principal o está enlazada a otra, cuando sea y sin reinstalar |
 | **1.7.0** | 29/12/2026 | **Recibos en impresora de tickets** (miniprinter de 80 o 58 mm): un ticket para el tutor y otro para el club, con corte de papel. Se elige en cada computadora en **Ajustes → Impresora**; la hoja carta y el PDF siguen disponibles |
 | **1.6.0** | 29/12/2026 | **Restablecer el sistema**: en **Respaldos**, un administrador puede dejar el programa como recién instalado (sin usuarios ni datos), con su contraseña y un respaldo previo. **Ayuda con capturas**: cada pantalla con números que señalan cada paso |

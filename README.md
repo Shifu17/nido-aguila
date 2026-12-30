@@ -24,7 +24,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 **Club Nido Águila** es un sistema de escritorio a la medida para la administración del club. Funciona en la computadora del club, **sin internet y sin pagos mensuales**: lleva el registro de las familias inscritas, genera las mensualidades con becas y descuentos, cobra con recibo foliado, avisa a los padres por WhatsApp y entrega reportes listos en Excel y PDF.
 
-> **Estado al 29 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club, la interfaz renovada y la opción de trabajar en **dos computadoras al mismo tiempo** (versión **1.6.0**).
+> **Estado al 29 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club, la interfaz renovada, la opción de trabajar en **dos computadoras al mismo tiempo** y los recibos en **impresora de tickets** (versión **1.7.0**).
 > Falta la instalación en la computadora del club y la capacitación del personal.
 
 <p align="center"><img src="docs/capturas/inicio.png" alt="Pantalla de inicio" width="92%"></p>
@@ -37,7 +37,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 | 1 | **Base de datos y ajustes** | Datos del club, logos, categorías, mensualidad, día de vencimiento, conceptos de cobro y usuarios | ✅ |
 | 2 | **Tutores y jugadores** | Un tutor con varios hijos, RFC, domicilio, contacto de emergencia, ficha médica, categoría por año, bajas y reingresos | ✅ |
 | 3 | **Mensualidades y cargos** | Generación automática de mensualidades e inscripciones, becas, descuento por hermanos y abonos | ✅ |
-| 4 | **Cobro y recibos** | Un solo cobro para varios hijos y meses, folio consecutivo `0001/26`, recibo con copia y PDF | ✅ |
+| 4 | **Cobro y recibos** | Un solo cobro para varios hijos y meses, folio consecutivo `0001/26`, recibo con copia en hoja carta o en tickets, y PDF | ✅ |
 | 5 | **Buscador** | Encuentra por nombre (con o sin acentos), número de jugador, teléfono o folio | ✅ |
 | 6 | **Panel de inicio** | Lo cobrado, lo pendiente y lo vencido de un vistazo | ✅ |
 | 7 | **Avisos por WhatsApp** | Recordatorio antes del vencimiento y aviso de adeudo con el mensaje ya escrito, avisos al grupo general y cumpleaños | ✅ |
@@ -142,6 +142,7 @@ La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el p
 
 | Versión | Fecha | Cambios |
 |:-:|:-:|---|
+| **1.7.0** | 29/12/2026 | **Recibos en impresora de tickets** (miniprinter de 80 o 58 mm): un ticket para el tutor y otro para el club, con corte de papel. Se elige en cada computadora en **Ajustes → Impresora**; la hoja carta y el PDF siguen disponibles |
 | **1.6.0** | 29/12/2026 | **Restablecer el sistema**: en **Respaldos**, un administrador puede dejar el programa como recién instalado (sin usuarios ni datos), con su contraseña y un respaldo previo. **Ayuda con capturas**: cada pantalla con números que señalan cada paso |
 | **1.5.0** | 29/12/2026 | **Dos computadoras al mismo tiempo**: una segunda computadora del club puede cobrar y capturar con los mismos datos, conectada a la principal por la red del club con conexión cifrada y un código para emparejarlas (en la principal: **Ajustes → Computadoras**). Folios seguidos y un solo corte; si las dos cajas atienden a la misma familia, nunca se cobra dos veces. Los respaldos y la USB siguen en la principal. Con una sola computadora todo funciona igual |
 | **1.4.0** | 29/12/2026 | **Interfaz renovada**: menú con iconos en tres grupos (Día a día, Administración y Sistema); **Inicio** con los pendientes ordenados por urgencia, indicadores que abren su detalle y un solo panel de adeudos; tablas que se **ordenan** con un clic, estados con **color y texto** («Por vencer» en vez de «Pendiente») y mensajes que dicen qué hacer cuando no hay datos |

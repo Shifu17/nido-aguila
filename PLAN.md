@@ -224,6 +224,7 @@ Saul pidió empezarla el 29 dic 2026. Respuestas a las «Decisiones pendientes»
 | No usar | `data` | No sirve para una app de escritorio y llena el contexto; conviene desactivarlo mientras se trabaja aquí |
 - **9 dic 2026 — versión 1.0.2:** el repositorio pasa a llamarse `nido-aguila` (sin «demo»). Antes de renombrarlo se publicó la 1.0.2, que busca actualizaciones por el número del repositorio y acepta descargas con el nombre viejo y el nuevo; las copias 1.0.0/1.0.1 solo conocen el nombre viejo. README para el cliente con capturas nuevas (escudos de los dos clubes), estado al día y novedades.
 
+- **Entrar sin espera (30 dic 2026, versión 1.7.4):** en la computadora enlazada, cinco contraseñas equivocadas ya no bloquean al usuario 10 minutos. El código para enlazar conserva su límite de 5 intentos.
 - **Recibos, respaldos y búsqueda (30 dic 2026, versión 1.7.3):** el original del recibo es del club y sale primero; la copia es del tutor (también en la hoja carta; con un solo ticket sale la del tutor). Respaldo cada hora con el programa abierto, solo si hubo cambios (se guardan 10). Al escribir en la caja de tutor o de jugador se abre una lista y lo escrito ya no se mezcla con el nombre. Los campos ya no dejan escribir de más (`ui/campos.py`): teléfono 10 números, CURP 18, RFC 13, importes y porcentajes solo con números, y largo máximo en los demás.
 - **Restablecer el sistema (29 dic 2026,
 

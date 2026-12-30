@@ -356,15 +356,14 @@ def test_el_certificado_se_conserva_al_reiniciar(servidor, tmp_path):
         otra._trabajo.shutdown()
 
 
-def test_cinco_contrasenas_equivocadas_bloquean_al_usuario(vinculo, admin):
+def test_equivocarse_de_contrasena_no_hace_esperar(vinculo, admin):
     remota = _remota(vinculo)
-    for _ in range(5):
+    for _ in range(8):
         with pytest.raises(ErrorUsuario, match="Usuario o contraseña"):
             usuarios.iniciar_sesion(remota, "Oscar ", "adivina")
-    with pytest.raises(ErrorUsuario, match="Demasiados intentos"):
-        usuarios.iniciar_sesion(remota, "oscar", "secreta1")
-    with pytest.raises(ErrorUsuario, match="Demasiados intentos"):
+    with pytest.raises(ErrorUsuario, match="código de recuperación no son correctos"):
         usuarios.recuperar_clave(remota, "oscar", "AAAA-BBBB", "nueva123")
+    assert usuarios.iniciar_sesion(remota, "oscar", "secreta1").usuario == "oscar"
 
 
 def test_la_sesion_vence_se_cierra_y_respeta_al_usuario_desactivado(con, servidor, vinculo, admin, cajero,

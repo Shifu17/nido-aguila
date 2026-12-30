@@ -8,7 +8,7 @@ se ejecutan en un solo hilo con su propia conexión SQLite, en el orden en que l
 - Sesión: al entrar, la segunda PC recibe un token. Toda `Sesion` que mande se cambia por la de su token, armada
   en cada petición con los datos actuales del usuario: nunca se cree el usuario ni el rol que diga la otra PC, y si
   lo desactivan deja de servir. Vence tras 8 horas sin uso y se cierra al salir.
-- Cinco intentos fallidos para entrar (o con el código de recuperación) bloquean ese usuario 10 minutos.
+- Equivocarse de contraseña no hace esperar a nadie: solo pueden intentarlo las PC emparejadas.
 - Cada petición lleva un identificador de operación. Si cambió algo, la respuesta se guarda en la misma
   transacción: si se corta la red y la otra PC repite la petición, recibe la misma respuesta y no se cobra dos
   veces, aunque la principal se haya reiniciado.
@@ -25,7 +25,7 @@ import sqlite3
 import ssl
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -50,8 +50,6 @@ SALIR = "red.salir"
 MARCA = "red.marca"                       # ¿cambió algo? (`equipos.marca_cambios`); no necesita sesión
 SEGUNDOS_OCIO = 120                       # una conexión abierta sin usarse se cierra
 HORAS_SESION = 8
-INTENTOS_ENTRAR = 5
-MINUTOS_BLOQUEO = 10
 
 # Lo único que se puede pedir sin haber entrado.
 # La pantalla de entrada muestra el nombre del club y los logos (no son datos de nadie).
@@ -60,8 +58,6 @@ SIN_SESION = {"usuarios.iniciar_sesion", "usuarios.hay_usuarios", "usuarios.recu
 # Hacen un respaldo (no se puede copiar la base con una transacción abierta): su respuesta se guarda después.
 # Repetirla no duplica nada: los jugadores ya cargados salen como «ya registrado».
 SIN_TRANSACCION = {"carga.cargar"}
-# Con límite de intentos: el primer argumento es el nombre de usuario.
-CON_INTENTOS = {"usuarios.iniciar_sesion", "usuarios.recuperar_clave"}
 
 registro = logging.getLogger(__name__)
 
@@ -89,11 +85,6 @@ class _Codigo:
     expira: datetime
     aprobo: Sesion
     intentos: int = 0
-
-
-@dataclass
-class _Fallas:
-    momentos: list[datetime] = field(default_factory=list)
 
 
 def error(tipo: str, mensaje: str) -> dict[str, Any]:
@@ -149,7 +140,6 @@ class Servidor:
         self.ruta_db = Path(ruta_db) if ruta_db else ruta_base()
         crt, key, self.huella = seguridad.certificado(carpeta_red or self.ruta_db.parent / "red")
         self._tokens: dict[str, _Token] = {}
-        self._fallas: dict[str, _Fallas] = {}
         self._codigo: _Codigo | None = None
         self._candado = threading.Lock()          # el código se genera desde la pantalla (otro hilo)
         self._con: sqlite3.Connection | None = None
@@ -260,14 +250,6 @@ class Servidor:
         t.ultimo = momento()
         return Sesion(f["id"], f["usuario"], f["nombre"], f["rol"])
 
-    def _bloqueado(self, clave: str) -> bool:
-        f = self._fallas.get(clave)
-        if f is None:
-            return False
-        limite = momento() - timedelta(minutes=MINUTOS_BLOQUEO)
-        f.momentos = [m for m in f.momentos if m > limite]
-        return len(f.momentos) >= INTENTOS_ENTRAR
-
     def _atender(self, p: Peticion) -> dict[str, Any]:
         con = self._con
         assert con is not None
@@ -298,18 +280,11 @@ class Servidor:
                 raise ErrorPermiso("Primero inicia sesión.")
             return sesion
 
-        clave_fallas = ""
         try:
             args = decodificar(p.args, de_token)
             kwargs = decodificar(p.kwargs, de_token)
             if not isinstance(args, tuple) or not isinstance(kwargs, dict):
                 raise ErrorCodec("Petición con formato desconocido")
-            if p.funcion in CON_INTENTOS:
-                # Por usuario: la contraseña y el código de recuperación cuentan juntos.
-                clave_fallas = str(args[0] if args else "").strip().lower()
-                if self._bloqueado(clave_fallas):
-                    return error("ErrorUsuario", f"Demasiados intentos fallidos. Espera {MINUTOS_BLOQUEO} minutos y "
-                                                 "vuelve a intentar.")
             if p.funcion in SIN_TRANSACCION:
                 resultado = funcion(con, *args, **kwargs)
                 respuesta: dict[str, Any] = {"ok": codificar(resultado)}
@@ -326,8 +301,6 @@ class Servidor:
         except ErrorPermiso as e:
             return error("ErrorPermiso", str(e))
         except ErrorUsuario as e:
-            if clave_fallas:
-                self._fallas.setdefault(clave_fallas, _Fallas()).momentos.append(momento())
             return error("ErrorUsuario", str(e))
         except ErrorCodec as e:
             return error("ErrorUsuario", f"La otra computadora mandó datos que no se entienden ({e}).")
@@ -336,8 +309,6 @@ class Servidor:
         except Exception as e:  # noqa: BLE001 — cualquier otra falla se avisa y no tumba al servidor
             registro.exception("Falla al atender %s", p.funcion)
             return error("ErrorUsuario", f"La computadora principal no pudo hacerlo: {e}")
-        if clave_fallas:
-            self._fallas.pop(clave_fallas, None)
         if p.funcion == "usuarios.iniciar_sesion" and isinstance(resultado, Sesion):
             token = secrets.token_urlsafe(32)
             self._tokens[token] = _Token(resultado.id, equipo.id, momento())

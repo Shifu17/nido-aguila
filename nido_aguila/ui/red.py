@@ -11,6 +11,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QInputDialog, QLineEdit, QVBoxLayout,
                                QWidget)
 
+from nido_aguila.datos.conexion import ruta_base
 from nido_aguila.red import atender, cliente, firewall, seguridad
 from nido_aguila.red.cliente import ConexionRemota, Vinculo
 from nido_aguila.red.remota import es_remota
@@ -89,9 +90,9 @@ class DialogoConectar(Formulario):
 
 class DialogoSinPrincipal(QDialog):
     """La segunda PC no pudo hablar con la principal al abrir: reintentar, otra dirección o volver a emparejar."""
-    REINTENTAR, DIRECCION, EMPAREJAR = 1, 2, 3
+    REINTENTAR, DIRECCION, EMPAREJAR, PRINCIPAL = 1, 2, 3, 4
 
-    def __init__(self, mensaje: str, host: str) -> None:
+    def __init__(self, mensaje: str, host: str, desvinculada: bool = False) -> None:
         super().__init__()
         self.setWindowTitle("Nido Águila")
         self.setFixedWidth(640)
@@ -99,19 +100,25 @@ class DialogoSinPrincipal(QDialog):
         caja = QVBoxLayout(self)
         caja.setContentsMargins(28, 24, 28, 20)
         caja.setSpacing(10)
-        caja.addWidget(etiqueta("No hay conexión con la computadora principal", "titulo2"))
+        caja.addWidget(etiqueta("Esta computadora ya no está enlazada" if desvinculada else
+                                "No hay conexión con la computadora principal", "titulo2"))
         caja.addWidget(etiqueta(mensaje, "advertencia"))
-        caja.addWidget(etiqueta(f"Esta computadora la busca en «{host}». Si le cambiaron la dirección (por ejemplo, "
-                                "al reiniciar el módem), escribe la nueva: la ves en la principal, en «Ajustes», "
-                                "pestaña «Computadoras».", "ayuda"))
+        if not desvinculada:
+            caja.addWidget(etiqueta(f"Esta computadora la busca en «{host}». Si le cambiaron la dirección (por ejemplo, "
+                                    "al reiniciar el módem), escribe la nueva: la ves en la principal, en «Ajustes», "
+                                    "pestaña «Computadoras».", "ayuda"))
         reintentar = boton("Reintentar", "primario")
         direccion = boton("Cambiar la dirección…")
         emparejar = boton("Volver a emparejar…")
+        principal = boton("Usar como principal…")
+        principal.setToolTip("Deja de estar enlazada y trabaja con sus propios datos")
         salir = boton("Salir")
-        for b, valor in ((reintentar, self.REINTENTAR), (direccion, self.DIRECCION), (emparejar, self.EMPAREJAR)):
+        for b, valor in ((reintentar, self.REINTENTAR), (direccion, self.DIRECCION), (emparejar, self.EMPAREJAR),
+                         (principal, self.PRINCIPAL)):
             b.clicked.connect(lambda _=False, v=valor: self._elegir(v))
         salir.clicked.connect(self.reject)
-        caja.addLayout(barra(reintentar, direccion, emparejar, salir))
+        caja.addLayout(barra(reintentar, direccion, emparejar))
+        caja.addLayout(barra(principal, salir))
 
     def _elegir(self, valor: int) -> None:
         self.eleccion = valor
@@ -122,6 +129,19 @@ def pedir_direccion(padre: QWidget | None, actual: str) -> str | None:
     texto, ok = QInputDialog.getText(padre, "Dirección de la computadora principal",
                                      "La ves en la principal, en «Ajustes», pestaña «Computadoras»:", text=actual)
     return texto.strip() if ok and texto.strip() else None
+
+
+def usar_como_principal(padre: QWidget | None) -> bool:
+    """Deja de estar enlazada (previa confirmación). Los datos de la principal no se tocan; si esta PC tenía los suyos
+    de antes, son los que se abren."""
+    datos = ("Se abrirá con los datos que ya estaban guardados aquí." if ruta_base().exists() else
+             "Empezará sin datos.")
+    if not confirmar(padre, "¿Usar esta computadora como principal? Dejará de estar enlazada y ya no verá los datos de "
+                            f"la otra, que se quedan allá. {datos}\n\nPara enlazarla otra vez hará falta un código "
+                            "nuevo."):
+        return False
+    cliente.olvidar_vinculo()
+    return True
 
 
 # --- Aviso de conexión perdida ----------------------------------------------------------------------------------
@@ -158,6 +178,8 @@ class VigilaConexion(QObject):
 # --- Ajustes → Computadoras -------------------------------------------------------------------------------------
 
 class PestanaComputadoras(QWidget):
+    cambio_uso = Signal()           # pasó de principal a enlazada o al revés: hay que volver a entrar
+
     def __init__(self, con: sqlite3.Connection, sesion: Sesion) -> None:
         super().__init__()
         self.con, self.sesion = con, sesion
@@ -165,6 +187,10 @@ class PestanaComputadoras(QWidget):
         if isinstance(con, ConexionRemota):
             self._de_la_segunda(caja, con)
             return
+        self.enlazar = boton("Enlazar a otra principal…", "", "send")
+        self.enlazar.setToolTip("Para que esta computadora trabaje con los datos de otra")
+        self.enlazar.clicked.connect(self._enlazar)
+        self._como_se_usa(caja, "Esta es la principal: aquí se guardan los datos del club.", self.enlazar)
         caja.addWidget(etiqueta("Otra computadora del club puede cobrar y capturar con estos mismos datos, al mismo "
                                 "tiempo. Esta computadora tiene que estar prendida y con Nido Águila abierto "
                                 "mientras la otra trabaja. Los respaldos y la USB se quedan aquí.", "ayuda"))
@@ -220,8 +246,36 @@ class PestanaComputadoras(QWidget):
         self.reloj.timeout.connect(self._mostrar_codigo)
         self.cargar()
 
+    def _como_se_usa(self, caja: QVBoxLayout, texto: str, cambiar: QWidget) -> None:
+        """Lo primero de la pestaña: principal o enlazada, y el botón para cambiarlo."""
+        marco = QFrame()
+        marco.setObjectName("tarjeta")
+        fila = QHBoxLayout(marco)
+        fila.setContentsMargins(16, 10, 16, 10)
+        fila.addWidget(etiqueta(texto, "titulo2"), 1)
+        fila.addWidget(cambiar)
+        caja.addWidget(marco)
+
+    def _enlazar(self) -> None:
+        if atender.activo() is not None:
+            error(self, "Esta computadora está atendiendo a otra. Si de verdad quieres enlazarla a una principal, "
+                        "primero quita la marca de «Dejar que otra computadora del club trabaje con estos datos».")
+            return
+        if not confirmar(self, "¿Enlazar esta computadora a otra principal? Trabajará con los datos de la otra. Los que "
+                               "hay aquí no se borran, pero tampoco se juntan con los de allá: dejarán de verse "
+                               "mientras esté enlazada.\n\nNo lo hagas en la computadora donde están los datos del "
+                               "club."):
+            return
+        d = DialogoConectar(self)
+        if d.exec() and d.vinculo is not None:
+            aviso(self, "Listo: esta computadora quedó enlazada. Entra con tu usuario y contraseña de la principal.")
+            self.cambio_uso.emit()
+
     def _de_la_segunda(self, caja: QVBoxLayout, con: ConexionRemota) -> None:
         v = con.vinculo
+        self.volver = boton("Usar como principal…", "peligro", "house")
+        self.volver.clicked.connect(self._usar_como_principal)
+        self._como_se_usa(caja, "Esta computadora está enlazada a la principal.", self.volver)
         caja.addWidget(etiqueta("Esta computadora trabaja con los datos de la computadora principal: lo que se cobra o "
                                 "captura aquí se guarda allá.", "ayuda"))
         self.donde = etiqueta("", "")
@@ -230,9 +284,7 @@ class PestanaComputadoras(QWidget):
         self._mostrar_vinculo()
         direccion = boton("Cambiar la dirección…")
         direccion.clicked.connect(self._cambiar_direccion)
-        desconectar = boton("Desconectar esta computadora…", "peligro")
-        desconectar.clicked.connect(self._desconectar)
-        caja.addLayout(barra(direccion, desconectar))
+        caja.addLayout(barra(direccion))
         caja.addWidget(etiqueta(f"Huella de la principal: {seguridad.huella_texto(v.huella)}. Si te piden revisarla, "
                                 "debe ser igual a la que muestra la principal en esta misma pestaña.", "ayuda"))
         caja.addStretch(1)
@@ -254,11 +306,9 @@ class PestanaComputadoras(QWidget):
                 return
             self._mostrar_vinculo()
 
-    def _desconectar(self) -> None:
-        if confirmar(self, "¿Desconectar esta computadora de la principal? Para volver a usarla aquí hará falta un "
-                           "código nuevo. Los datos del club no se borran: se quedan en la principal."):
-            cliente.olvidar_vinculo()
-            aviso(self, "Listo. Cierra Nido Águila: al abrirlo otra vez podrás conectarla de nuevo.")
+    def _usar_como_principal(self) -> None:
+        if usar_como_principal(self):
+            self.cambio_uso.emit()
 
     # --- en la principal ---
 

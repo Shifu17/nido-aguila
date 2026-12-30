@@ -83,6 +83,8 @@ Dos computadoras pueden cobrar y capturar a la vez con los mismos datos. Una es 
 3. En la **otra computadora**, instala el programa. Al abrirlo, elige **«Conectar a la computadora principal»** y escribe el nombre o la dirección de la principal, el código y un nombre para esta computadora (por ejemplo «Caja 2»).
 4. Cada quien entra con su propio usuario y contraseña.
 
+**Si la otra computadora ya se había abierto como principal**, no hace falta reinstalar: ahí entra a **Ajustes → Computadoras → Enlazar a otra principal…** y escribe la dirección y el código. Los datos que tenía no se borran, pero tampoco se juntan con los de la principal. Para regresarla: **Usar como principal…**, en la misma pestaña.
+
 **Día a día:**
 
 - Lo que se cobra en cualquiera de las dos sale con folios seguidos, en un solo corte de caja.

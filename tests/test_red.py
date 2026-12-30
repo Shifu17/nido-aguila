@@ -530,8 +530,10 @@ def test_pestana_computadoras_en_la_segunda_pc(vinculo, admin, qapp, monkeypatch
     p._cambiar_direccion()                                  # la principal cambió de dirección: misma huella
     assert cliente.leer_vinculo() == remota.vinculo and remota.vinculo.host == "localhost"
     assert jugadores.buscar_jugadores(remota) == []
-    p._desconectar()
-    assert cliente.leer_vinculo() is None
+    cambios: list[int] = []
+    p.cambio_uso.connect(lambda: cambios.append(1))
+    p.volver.click()
+    assert cliente.leer_vinculo() is None and cambios == [1]
 
 
 def test_la_entrada_de_la_segunda_pc_no_necesita_sesion(vinculo, admin, qapp):
@@ -579,6 +581,75 @@ def test_al_abrir_por_primera_vez_pregunta_como_se_usa(tmp_path, monkeypatch, qa
     assert main._como_se_usa() == v                                # ya conectada: no pregunta
 
 
+def test_enlazar_desde_ajustes_una_pc_que_ya_era_principal(con, servidor, admin, qapp, sin_atender, monkeypatch):
+    import nido_aguila.ui.red as ui_red
+    from nido_aguila.ui.ventana_principal import VentanaPrincipal
+    fallas: list[str] = []
+    monkeypatch.setattr(ui_red, "error", lambda _p, t: fallas.append(t))
+    monkeypatch.setattr(ui_red, "aviso", lambda _p, _t: None)
+    monkeypatch.setattr(ui_red, "confirmar", lambda _p, _t: True)
+    codigo = servidor.nuevo_codigo(admin)
+
+    def llenar(self) -> int:
+        self.direccion.setText(f"127.0.0.1:{servidor.puerto}")
+        self.codigo.setText(codigo)
+        self._intentar()
+        return self.result()
+    monkeypatch.setattr(ui_red.DialogoConectar, "exec", llenar)
+    v = VentanaPrincipal(con, admin)
+    c = v.ajustes.computadoras
+    c.permitir.setChecked(True)
+    c.enlazar.click()                                           # la que atiende a otra no se enlaza por error
+    assert "atendiendo a otra" in fallas[0] and cliente.leer_vinculo() is None and not v.cambio_de_uso
+    c.permitir.setChecked(False)
+    c.enlazar.click()
+    vinculo = cliente.leer_vinculo()
+    assert vinculo is not None and vinculo.puerto == servidor.puerto and v.cambio_de_uso
+
+
+def test_cambia_de_modo_sin_cerrar_el_programa(monkeypatch, qapp, tmp_path):
+    """principal → enlazada → principal, y los datos de esta PC siguen ahí."""
+    import nido_aguila.main as main
+    from nido_aguila.datos.conexion import abrir, ruta_base
+    monkeypatch.setenv("NIDO_CARPETA", str(tmp_path / "pc"))
+    monkeypatch.delenv("NIDO_PRINCIPAL", raising=False)
+    monkeypatch.setattr(main, "QApplication", lambda _a: qapp)
+    monkeypatch.setattr(main, "_marcar_en_uso", lambda: None)
+    monkeypatch.setattr(type(qapp), "exec", lambda *_a: 0)
+    c = abrir()
+    usuarios.crear_usuario(c, None, "eva", "Eva", "admin", "secreta1")
+    c.close()
+    pasos: list[str] = []
+
+    def entrar(con):
+        if len(pasos) == 2:
+            return None                                         # al volver, cierran en la entrada
+        return usuarios.iniciar_sesion(con, "eva", "secreta1")
+
+    class Ventana:
+        cerrar_sesion_pedido, cambio_de_uso = False, True
+
+        def __init__(self, _con, _sesion) -> None:
+            pasos.append("principal")
+            cliente.guardar_vinculo(Vinculo("127.0.0.1", 9, "a" * 64, "s"))     # «Enlazar a otra principal…»
+
+        def showMaximized(self) -> None:  # noqa: N802
+            pass
+
+    def sin_principal(self) -> int:
+        pasos.append("enlazada")
+        self.eleccion = self.PRINCIPAL
+        return 1
+    import nido_aguila.ui.red as ui_red
+    monkeypatch.setattr(ui_red, "confirmar", lambda _p, _t: True)
+    monkeypatch.setattr(cliente.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(main, "pedir_sesion", entrar)
+    monkeypatch.setattr(main, "VentanaPrincipal", Ventana)
+    monkeypatch.setattr(main.DialogoSinPrincipal, "exec", sin_principal)
+    assert main.main() == 0
+    assert pasos == ["principal", "enlazada"] and cliente.leer_vinculo() is None and ruta_base().exists()
+
+
 def test_si_no_esta_la_principal_ofrece_otra_direccion(servidor, vinculo, admin, qapp, monkeypatch):
     import nido_aguila.main as main
     monkeypatch.setattr(cliente.time, "sleep", lambda _s: None)
@@ -621,10 +692,13 @@ def test_cobrar_en_la_segunda_pc_lo_que_ya_cobro_la_principal(con, vinculo, admi
 
 def test_regla_del_firewall_solo_para_el_programa_y_la_red_local(monkeypatch):
     from nido_aguila.red import firewall
-    args = firewall.argumentos_regla(Path(r"C:\Users\x\AppData\Local\Programs\NidoAguila\NidoAguila.exe"))
-    assert "dir=in" in args and "action=allow" in args and "protocol=TCP" in args
-    assert "remoteip=localsubnet" in args and f"localport={firewall.PUERTO}" in args
-    assert any(a.startswith("program=") and a.endswith("NidoAguila.exe") for a in args)
+    exe = r"C:\Users\Ana López\AppData\Local\Programs\NidoAguila\NidoAguila.exe"
+    quitar, agregar = firewall.orden_regla(Path(exe)).split(" & ")
+    assert "delete rule" in quitar and f'program="{exe}"' in quitar     # nunca las reglas de otros programas
+    # Sin comillas, netsh corta el nombre y la ruta en el espacio y rechaza la regla.
+    assert f'name="{firewall.NOMBRE_REGLA}"' in agregar and f'program="{exe}"' in agregar
+    assert "dir=in" in agregar and "action=allow" in agregar and "protocol=TCP" in agregar
+    assert "remoteip=localsubnet" in agregar and f"localport={firewall.PUERTO}" in agregar
     assert firewall.hay_regla() and firewall.pedir_permiso()      # en desarrollo (python.exe) no se toca
 
     monkeypatch.setattr(firewall, "aplica", lambda: True)
@@ -640,6 +714,7 @@ def test_regla_del_firewall_solo_para_el_programa_y_la_red_local(monkeypatch):
     assert not firewall.hay_regla()
     assert firewall.pedir_permiso() and firewall.hay_regla()
     assert "remoteip=localsubnet" in llamadas[1][-1]
+    assert f"-ArgumentList '{firewall.orden_regla(firewall.programa())}'" in llamadas[1][-1]   # un texto, no una lista
 
 
 def test_si_windows_no_da_el_permiso_la_pestana_lo_dice(con, admin, qapp, sin_atender, monkeypatch):

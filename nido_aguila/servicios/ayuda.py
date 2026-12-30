@@ -270,7 +270,8 @@ renglón.</li>
 marca «Dejar que otra computadora del club trabaje con estos datos» y presiona «Generar código». En la otra, al
 abrir Nido Águila por primera vez, elige «Conectar a la computadora principal» y escribe el nombre o la dirección que
 aparece aquí y el código. La principal tiene que estar prendida y con el programa abierto mientras la otra trabaja.
-Si una computadora ya no se usa, elígela y presiona «Desvincular…».</li>
+Si una computadora ya no se usa, elígela y presiona «Desvincular…». Si la otra ya se había abierto como principal,
+entra ahí a esta misma pestaña y presiona «Enlazar a otra principal…». Para regresarla: «Usar como principal…».</li>
 <li>«Impresora»: para que los recibos salgan en una miniprinter de tickets. Instálala primero en Windows; aquí marca la
 casilla, elígela, presiona «Imprimir prueba» y luego «Guardar impresora». Se hace en cada computadora que cobra.</li>
 </ul>
@@ -393,7 +394,8 @@ FIGURAS: dict[str, tuple[Figura, ...]] = {
             "Una pestaña por tema: datos del club, categorías, recargos, conceptos, usuarios…",
             "Después de cambiar algo, «Guardar cambios».")),
         Figura("computadoras.png", "Pestaña «Computadoras»: otra computadora al mismo tiempo", (
-            "Marca la casilla para que otra computadora del club trabaje con estos datos.",
+            "Si esta computadora es la principal o está enlazada. Aquí se cambia, cuando quieras.",
+            "En la principal: marca la casilla para que otra computadora trabaje con estos datos.",
             "El nombre y la dirección que se escriben en la otra computadora.",
             "«Generar código» y escríbelo en la otra computadora. Sirve una vez y por 10 minutos.",
             "Las computadoras conectadas. Si una ya no se usa: elígela y «Desvincular…».")),

@@ -28,10 +28,15 @@ def programa() -> Path:
     return Path(sys.executable).resolve()
 
 
-def argumentos_regla(exe: Path, puerto: int = PUERTO) -> list[str]:
-    return ["advfirewall", "firewall", "add", "rule", f"name={NOMBRE_REGLA}", "dir=in", "action=allow",
-            f"program={exe}", "protocol=TCP", f"localport={puerto}", "remoteip=localsubnet", "profile=any",
-            "enable=yes"]
+def orden_regla(exe: Path, puerto: int = PUERTO) -> str:
+    """Lo que corre como administrador (argumentos de cmd.exe), con comillas: el nombre y la ruta llevan espacios.
+
+    Primero quita las reglas que ya tenga el programa: si alguien canceló el aviso propio de Windows («¿Permitir que
+    esta aplicación se comunique?»), quedó una que bloquea, y en el Firewall bloquear le gana a permitir.
+    """
+    return (f'/c netsh advfirewall firewall delete rule name=all dir=in program="{exe}"'
+            f' & netsh advfirewall firewall add rule name="{NOMBRE_REGLA}" dir=in action=allow program="{exe}"'
+            f' protocol=TCP localport={puerto} remoteip=localsubnet profile=any enable=yes')
 
 
 def hay_regla() -> bool:
@@ -50,8 +55,9 @@ def pedir_permiso() -> bool:
     """Abre la ventana de Windows «¿Permitir cambios?» para crear la regla. True si quedó creada."""
     if not aplica():
         return True
-    lista = ",".join("'" + a.replace("'", "''") + "'" for a in argumentos_regla(programa()))
-    orden = (f"$p = Start-Process -FilePath netsh -ArgumentList {lista} -Verb RunAs -WindowStyle Hidden -Wait "
+    # Un solo texto: con una lista, Start-Process junta los argumentos sin comillas y netsh rechaza la regla.
+    argumentos = orden_regla(programa()).replace("'", "''")
+    orden = (f"$p = Start-Process -FilePath cmd.exe -ArgumentList '{argumentos}' -Verb RunAs -WindowStyle Hidden -Wait "
              "-PassThru; exit $p.ExitCode")
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", orden], capture_output=True,

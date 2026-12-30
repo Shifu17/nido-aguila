@@ -41,6 +41,7 @@ class VentanaPrincipal(QMainWindow):
         super().__init__()
         self.con, self.sesion = con, sesion
         self.cerrar_sesion_pedido = False
+        self.cambio_de_uso = False      # pasó de principal a enlazada (o al revés): `main` vuelve a empezar
         club = ajustes.leer_general(con).club_nombre
         self.setWindowTitle(f"{club} — Nido Águila {__version__}")
         self.setWindowIcon(QIcon(ruta("icono.png")))
@@ -113,6 +114,7 @@ class VentanaPrincipal(QMainWindow):
                                                  self._despues_de_restablecer)
                 self._seccion(menu, "respaldos", "Respaldos", self.respaldos, "hard-drive")
             self.ajustes = PaginaAjustes(con, sesion)
+            self.ajustes.computadoras.cambio_uso.connect(self._cambiar_de_uso)
             self._seccion(menu, "ajustes", "Ajustes", self.ajustes, "settings")
         menu.addStretch()
 
@@ -344,6 +346,10 @@ class VentanaPrincipal(QMainWindow):
 
     def _cerrar_por_sesion(self) -> None:
         self.cerrar_sesion_pedido = True
+        self.close()
+
+    def _cambiar_de_uso(self) -> None:
+        self.cambio_de_uso = True
         self.close()
 
     def _copiar_a_usb(self) -> None:

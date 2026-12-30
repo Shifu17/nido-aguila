@@ -20,7 +20,8 @@ from nido_aguila.servicios import actualizador, ajustes, documentos, respaldo, u
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.errores import ErrorUsuario
 from nido_aguila.ui.login import pedir_sesion
-from nido_aguila.ui.red import DialogoConectar, DialogoPrimeraVez, DialogoSinPrincipal, pedir_direccion
+from nido_aguila.ui.red import (DialogoConectar, DialogoPrimeraVez, DialogoSinPrincipal, pedir_direccion,
+                                usar_como_principal)
 from nido_aguila.ui.respaldos import buscar_al_abrir
 from nido_aguila.ui.ventana_principal import VentanaPrincipal
 
@@ -42,22 +43,31 @@ def main() -> int:
     app.setApplicationName("Nido Águila")
     app.setWindowIcon(QIcon(ruta("icono.png")))
     app.setStyleSheet(QSS)
-    vinculo = _como_se_usa()
-    if vinculo is False:
-        return 0
-    if isinstance(vinculo, Vinculo):
-        return _segunda_pc(app, vinculo)
+    buscar = True
+    while True:
+        vinculo = _como_se_usa()
+        if vinculo is False:
+            return 0
+        codigo = _segunda_pc(app, vinculo, buscar) if isinstance(vinculo, Vinculo) else _principal(app, buscar)
+        if codigo is not None:
+            return codigo
+        buscar = False              # cambió entre principal y enlazada: se vuelve a entrar, ya del otro modo
+
+
+def _principal(app: QApplication, buscar: bool = True) -> int | None:
+    """La PC que guarda los datos. None: la enlazaron a otra principal desde «Ajustes» → «Computadoras»."""
     try:
         con = abrir()
     except ErrorBase as e:
         QMessageBox.critical(None, "Nido Águila", str(e))
         return 1
     actualizar = actualizador.es_programa_instalado() and not os.environ.get("NIDO_SIN_ACTUALIZAR")
-    if actualizar and buscar_al_abrir() and instalar_pendiente(con, abrir_despues=True):
+    if actualizar and buscar and buscar_al_abrir() and instalar_pendiente(con, abrir_despues=True):
         con.close()                 # se instala la versión nueva y el programa se reabre solo
         return 0
     _respaldo(con)
     _atender_segunda_pc(con)
+    cambia = False
     try:
         # Al cerrar sesión se vuelve al login; al cerrar la ventana se sale del programa.
         while True:
@@ -67,12 +77,15 @@ def main() -> int:
             ventana = VentanaPrincipal(con, sesion)
             ventana.showMaximized()
             app.exec()
+            cambia = ventana.cambio_de_uso
+            if cambia:
+                return None
             if not ventana.cerrar_sesion_pedido:
                 return 0
     finally:
         atender.detener()
         _respaldo(con, al_cerrar=True)
-        if actualizar:
+        if actualizar and not cambia:
             instalar_pendiente(con, abrir_despues=False)
         con.close()
 
@@ -121,36 +134,43 @@ def _atender_segunda_pc(con: sqlite3.Connection) -> None:
                                                  "a abrirlo.")
 
 
-def _segunda_pc(app: QApplication, vinculo: Vinculo) -> int:
-    """Segunda PC: los datos son los de la principal. Aquí no hay base ni respaldos: eso pasa en la principal."""
+def _segunda_pc(app: QApplication, vinculo: Vinculo, buscar: bool = True) -> int | None:
+    """Segunda PC: los datos son los de la principal. Aquí no hay base ni respaldos: eso pasa en la principal.
+    None: dejó de estar enlazada y se va a usar como principal."""
     documentos.vaciar_temporal()
     con = ConexionRemota.conectar(vinculo)
     # Las dos PC deben tener la misma versión: la segunda también se actualiza sola al abrir.
     actualizar = actualizador.es_programa_instalado() and not os.environ.get("NIDO_SIN_ACTUALIZAR")
-    if actualizar and buscar_al_abrir() and instalar_pendiente(con, abrir_despues=True):
+    if actualizar and buscar and buscar_al_abrir() and instalar_pendiente(con, abrir_despues=True):
         con.close()
         return 0
+    cambia = False
     try:
         while True:
             sesion = _entrar_a_la_principal(con)
             if sesion is None:
-                return 0
+                cambia = leer_vinculo() is None         # eligió «Usar como principal…»
+                return None if cambia else 0
             ventana = VentanaPrincipal(con, sesion)
             ventana.setWindowTitle(f"{ventana.windowTitle()} — conectada a la computadora principal")
             ventana.showMaximized()
             app.exec()
             con.salir()
+            cambia = ventana.cambio_de_uso
+            if cambia:
+                return None
             if not ventana.cerrar_sesion_pedido:
                 return 0
     finally:
-        if actualizar:
+        if actualizar and not cambia:
             instalar_pendiente(con, abrir_despues=False)
         con.close()
         documentos.vaciar_temporal()
 
 
 def _entrar_a_la_principal(con: ConexionRemota) -> usuarios.Sesion | None:
-    """El login, con lo que puede pasar en la red: principal apagada, otra dirección o esta PC desvinculada."""
+    """El login, con lo que puede pasar en la red: principal apagada, otra dirección o esta PC desvinculada.
+    None: cerraron, o ya no hay vínculo porque eligieron usarla como principal."""
     while True:
         try:
             if not usuarios.hay_usuarios(con):
@@ -158,11 +178,8 @@ def _entrar_a_la_principal(con: ConexionRemota) -> usuarios.Sesion | None:
                                                          "allá el primer administrador.")
                 return None
             return pedir_sesion(con)
-        except ErrorEquipo as e:
-            QMessageBox.warning(None, "Nido Águila", str(e))
-            eleccion = DialogoSinPrincipal.EMPAREJAR
         except ErrorUsuario as e:
-            dialogo = DialogoSinPrincipal(str(e), con.vinculo.host)
+            dialogo = DialogoSinPrincipal(str(e), con.vinculo.host, desvinculada=isinstance(e, ErrorEquipo))
             if not dialogo.exec():
                 return None
             eleccion = dialogo.eleccion
@@ -178,6 +195,8 @@ def _entrar_a_la_principal(con: ConexionRemota) -> usuarios.Sesion | None:
             if not d.exec() or d.vinculo is None:
                 return None
             con.vinculo = d.vinculo
+        elif eleccion == DialogoSinPrincipal.PRINCIPAL and usar_como_principal(None):
+            return None
 
 
 def instalar_pendiente(con: sqlite3.Connection, abrir_despues: bool) -> bool:

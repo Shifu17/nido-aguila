@@ -227,7 +227,7 @@ def main() -> None:
                          ["w:QComboBox", "w:CampoFecha", "b:Ver reporte", "b:Guardar en Excel|b:Guardar PDF"]),
         "ajustes.png": ("ajustes", 0, None, "pagina", ["tabs", "b:Guardar cambios"]),
         "computadoras.png": ("ajustes", 8, computadoras, "pagina",
-                             ["a:ajustes.computadoras.permitir", "a:ajustes.computadoras.estado",
+                             ["a:ajustes.computadoras.enlazar", "a:ajustes.computadoras.permitir", "a:ajustes.computadoras.estado",
                               "a:ajustes.computadoras.generar|a:ajustes.computadoras.codigo",
                               "b:Desvincular|a:ajustes.computadoras.tabla"]),
         "impresora.png": ("ajustes", 9, impresora, "pagina",

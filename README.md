@@ -24,7 +24,7 @@ Control de jugadores, cobranza, recibos, avisos por WhatsApp, uniformes, utiler�
 
 **Club Nido Águila** es un sistema de escritorio a la medida para la administración del club. Funciona en la computadora del club, **sin internet y sin pagos mensuales**: lleva el registro de las familias inscritas, genera las mensualidades con becas y descuentos, cobra con recibo foliado, avisa a los padres por WhatsApp y entrega reportes listos en Excel y PDF.
 
-> **Estado al 31 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club, la interfaz renovada, la opción de trabajar en **dos computadoras al mismo tiempo** y los recibos en **impresora de tickets** (versión **1.7.5**).
+> **Estado al 31 de diciembre de 2026:** los 12 módulos de la cotización están terminados y probados, con las mejoras que pidió el club, la interfaz renovada, la opción de trabajar en **dos computadoras al mismo tiempo** y los recibos en **impresora de tickets** (versión **1.7.6**).
 > Falta la instalación en la computadora del club y la capacitación del personal.
 
 <p align="center"><img src="docs/capturas/inicio.png" alt="Pantalla de inicio" width="92%"></p>
@@ -142,6 +142,7 @@ La **[guía de uso](docs/GUIA.md)** explica el trabajo del día a día para el p
 
 | Versión | Fecha | Cambios |
 |:-:|:-:|---|
+| **1.7.6** | 31/12/2026 | **Conceptos**: botón «Nueva mensualidad» y el tipo se puede cambiar después de creado. **Respaldos de cada mes**, que no se borran, en la computadora y en la USB del club; cualquier respaldo se puede copiar a otra carpeta o memoria |
 | **1.7.5** | 31/12/2026 | **Mensualidades con otro precio**: se agregan en Ajustes → Conceptos y se elige la de cada jugador. **Foto del jugador** en un círculo, al inscribirlo o editarlo. **Carga masiva**: la plantilla de Excel trae los grupos con su categoría |
 | **1.7.4** | 30/12/2026 | **Entrar en la computadora enlazada**: equivocarse de contraseña ya no hace esperar 10 minutos |
 | **1.7.3** | 30/12/2026 | **Recibos**: primero el original para el club y después la copia para el tutor. **Respaldo cada hora** si hubo cambios, además del diario. **Buscar al tutor o al jugador**: se abre una lista al escribir, con o sin acentos, y lo escrito ya no se mezcla con el nombre. **Campos con límite**: teléfono de 10 números, CURP de 18, importes solo con números |

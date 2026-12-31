@@ -44,7 +44,8 @@ DEL_JUGADOR = [
     Columna("nacimiento", "Fecha de nacimiento", 20, "Día/mes/año, por ejemplo 04/03/2015.", True, True),
     Columna("curp", "CURP", 24, "Opcional. 18 letras y números; debe coincidir con la fecha de nacimiento."),
     Columna("categoria", "Categoría", 16, "Vacía: se asigna sola por el año de nacimiento. Femenil se elige a mano."),
-    Columna("grupo", "Grupo", 14, "Opcional. Debe existir en Ajustes, en la categoría del jugador."),
+    Columna("grupo", "Grupo", 24, "Opcional. Elígelo de la lista: dice su categoría y su nombre. Si dejas vacía la "
+            "categoría, se usa la del grupo."),
     Columna("numero", "Número de jugador", 18, "Vacío: el programa asigna el siguiente."),
     Columna("alta", "Fecha de alta", 16, "Cuándo entró al club. Vacía: hoy.", fecha=True),
 ]
@@ -144,8 +145,9 @@ def crear_plantilla(con: sqlite3.Connection, ruta: Path) -> Path:
 
     # Ayuda al pararse en una celda y listas desplegables. No impiden escribir: el programa revisa al cargar.
     listas = libro.create_sheet("Listas")
+    grupos = _grupos_activos(con)
     opciones = {"categoria": [c.nombre for c in listar_categorias(con, solo_activas=True)],
-                "grupo": sorted({g.nombre for g in listar_grupos(con, solo_activos=True)}, key=str.casefold),
+                "grupo": [_nombre_completo(g) for g in grupos],
                 "sangre": ficha_medica.TIPOS_SANGRE, "servicio": ficha_medica.SERVICIOS_MEDICOS}
     for j, (clave, valores) in enumerate(opciones.items(), start=1):
         listas.cell(1, j, clave)
@@ -186,7 +188,18 @@ def crear_plantilla(con: sqlite3.Connection, ruta: Path) -> Path:
     for i, col in enumerate(COLUMNAS, start=fila + 1):
         guia.cell(i, 1, col.titulo).font = Font(bold=col.obligatoria)
         guia.cell(i, 2, ("Obligatoria. " if col.obligatoria else "") + col.ayuda)
-    guia.cell(fila + len(COLUMNAS) + 2, 1, "Este archivo lleva datos personales y de salud de menores: bórralo cuando "
+    fila += len(COLUMNAS) + 2
+    if grupos:
+        for j, texto in enumerate(("Grupos del club", "Entrenador y horario"), start=1):
+            c = guia.cell(fila, j, texto)
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor=sin_gato(MARINO))
+        for fila, g in enumerate(grupos, start=fila + 1):
+            for j, texto in enumerate((_nombre_completo(g), " · ".join(x for x in (g.entrenador, g.horario) if x)), start=1):
+                c = guia.cell(fila, j, texto)
+                c.data_type, c.number_format = "s", "@"
+        fila += 2
+    guia.cell(fila, 1, "Este archivo lleva datos personales y de salud de menores: bórralo cuando "
               "termines la carga y no lo mandes por correo ni WhatsApp.").font = Font(italic=True, color=sin_gato(SUAVE))
     ruta.parent.mkdir(parents=True, exist_ok=True)
     libro.save(ruta)
@@ -377,10 +390,18 @@ def _inscribir(con: sqlite3.Connection, sesion: Sesion, f: Fila,
             nota = (f"Revisa: ese teléfono también es de {con_ese_telefono[0].nombre}. "
                     f"Se registrará a {t['tutor']} como otro tutor.")
     categoria_id = _categoria(con, d["categoria"])
+    grupo = _grupo_con_categoria(con, d["grupo"])
+    if grupo is not None:
+        if categoria_id is not None and categoria_id != grupo.categoria_id:
+            raise ErrorUsuario(f"El grupo «{d['grupo']}» es de la categoría {grupo.categoria}, pero el renglón dice "
+                               f"{d['categoria']}. Corrige uno de los dos.")
+        if categoria_id is None:
+            nota = " ".join(x for x in (nota, _otra_categoria(con, f.fechas["nacimiento"], grupo)) if x)
+        categoria_id = grupo.categoria_id
     nacimiento = f.fechas["nacimiento"]
     categoria = jug.categoria_que_toca(con, nacimiento, categoria_id)
     assert categoria.id is not None
-    grupo = _grupo(con, categoria.id, categoria.nombre, d["grupo"])
+    grupo = grupo or _grupo(con, categoria.id, categoria.nombre, d["grupo"])
     jugador = jug.obtener_jugador(con, jug.inscribir_jugador(
         con, sesion, tutor_id, d["nombre"], nacimiento, categoria_id, int(d["numero"]) if d["numero"] else None,
         f.fechas.get("alta") or hoy(), d["curp"], grupo.id if grupo else None))
@@ -411,6 +432,35 @@ def _categoria(con: sqlite3.Connection, nombre: str) -> int | None:
         if jug.normalizar(c.nombre) == jug.normalizar(nombre):
             return c.id
     raise ErrorUsuario(f"No existe la categoría «{nombre}». Déjala vacía para asignarla por año de nacimiento.")
+
+
+def _grupos_activos(con: sqlite3.Connection) -> list[Grupo]:
+    """Los grupos que se pueden usar, en el orden de sus categorías."""
+    activas = {c.id for c in listar_categorias(con, solo_activas=True)}
+    return [g for g in listar_grupos(con, solo_activos=True) if g.categoria_id in activas]
+
+
+def _nombre_completo(g: Grupo) -> str:
+    return f"{g.categoria} · {g.nombre}"
+
+
+def _sin_punto(texto: str) -> str:
+    return " ".join(jug.normalizar(texto).replace("·", " ").split())
+
+
+def _grupo_con_categoria(con: sqlite3.Connection, texto: str) -> Grupo | None:
+    """El grupo elegido de la lista («2015 · A», o escrito «2015 A»). None si no trae la categoría."""
+    if not texto:
+        return None
+    return next((g for g in _grupos_activos(con) if _sin_punto(_nombre_completo(g)) == _sin_punto(texto)), None)
+
+
+def _otra_categoria(con: sqlite3.Connection, nacimiento: date, grupo: Grupo) -> str:
+    """Aviso si se eligió un grupo de otro año. En las que no van por año (Femenil) no hay nada que comparar."""
+    suya = next(c for c in listar_categorias(con) if c.id == grupo.categoria_id)
+    if not suya.por_anio or (suya.anio_desde or 0) <= nacimiento.year <= (suya.anio_hasta or 0):
+        return ""
+    return f"Revisa: nació en {nacimiento.year} y su grupo es de la categoría {suya.nombre}."
 
 
 def _grupo(con: sqlite3.Connection, categoria_id: int, categoria: str, nombre: str) -> Grupo | None:

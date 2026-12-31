@@ -336,3 +336,74 @@ def test_saldos_desde_el_mes_de_alta(con, admin, familia):
     t = j.guardar_tutor(con, admin, j.Tutor(None, "Nuevo", "8440000000"))
     nuevo = j.inscribir_jugador(con, admin, t, "Recién", date(2015, 1, 1), fecha_alta=date(2026, 10, 3))
     assert [p.periodo for p in cg.propuestas_saldos(con, nuevo)] == ["2026-10", "2026-11", "2026-12"]
+
+
+# --- Otras mensualidades ---------------------------------------------------------------
+
+def otra_mensualidad(con, admin, nombre="Mensualidad especial", precio=40000, descuentos=True) -> int:
+    return ajustes.guardar_concepto(con, admin, ajustes.Concepto(None, nombre, "mensualidad", precio, descuentos))
+
+
+def poner_mensualidad(con, por, jugador_id: int, mensualidad_id: int | None) -> None:
+    x = j.obtener_jugador(con, jugador_id)
+    j.editar_jugador(con, por, x.id, x.tutor_id, x.nombre, date.fromisoformat(x.fecha_nac), x.categoria_id, x.numero,
+                     mensualidad_id=mensualidad_id)
+
+
+def test_cada_jugador_paga_su_mensualidad(con, admin, familia):
+    especial = otra_mensualidad(con, admin)
+    poner_mensualidad(con, admin, familia["mateo"], especial)
+    poner_mensualidad(con, admin, familia["luis"], especial)
+    props = cg.proponer(con, "mensualidad", "2026-12")
+    p = por_jugador(props)
+    assert p["Mateo Peña"] == (40000, 0, None)
+    assert p["Sofía López"][0] == 60000 and p["Mía López"][:2] == (60000, 9000)
+    assert p["Luis López"][:2] == (40000, 6000)                     # 15% por hermanos, sobre su precio
+    assert {x.jugador for x in props if x.otra_mensualidad == "Mensualidad especial"} == {"Mateo Peña", "Luis López"}
+    assert cg.generar(con, admin, "mensualidad", "2026-12") == 4
+    cargo = cg.cargos_de_jugador(con, familia["mateo"])[0]
+    assert (cargo.neto, cargo.descripcion, cargo.tipo) == (40000, "Mensualidad diciembre 2026", "mensualidad")
+
+
+def test_otra_mensualidad_sin_descuentos(con, admin, familia):
+    poner_mensualidad(con, admin, familia["luis"], otra_mensualidad(con, admin, descuentos=False))
+    p = por_jugador(cg.proponer(con, "mensualidad", "2026-12"))
+    assert p["Luis López"] == (40000, 0, None) and p["Mía López"][1] == 9000
+
+
+def test_cambiar_de_mensualidad_no_duplica_ni_altera_lo_generado(con, admin, familia):
+    cg.generar(con, admin, "mensualidad", "2026-12")
+    especial = otra_mensualidad(con, admin)
+    poner_mensualidad(con, admin, familia["mateo"], especial)
+    assert cg.generar(con, admin, "mensualidad", "2026-12") == 0
+    assert [c.neto for c in cg.cargos_de_jugador(con, familia["mateo"])] == [60000]
+    ajustes.guardar_concepto(con, admin, ajustes.Concepto(especial, "Mensualidad especial", "mensualidad", 45000, True))
+    assert por_jugador(cg.proponer(con, "mensualidad", "2027-01"))["Mateo Peña"][0] == 45000
+    poner_mensualidad(con, admin, familia["mateo"], None)
+    assert por_jugador(cg.proponer(con, "mensualidad", "2027-01"))["Mateo Peña"][0] == 60000
+
+
+def test_solo_un_administrador_cambia_la_mensualidad(con, admin, cajero, familia):
+    especial = otra_mensualidad(con, admin)
+    with pytest.raises(ErrorPermiso, match="mensualidad"):
+        poner_mensualidad(con, cajero, familia["mateo"], especial)
+    with pytest.raises(ErrorPermiso, match="mensualidad"):
+        j.inscribir_jugador(con, cajero, familia["jose"], "Leo Peña", date(2016, 1, 1), mensualidad_id=especial)
+    poner_mensualidad(con, admin, familia["mateo"], especial)
+    poner_mensualidad(con, cajero, familia["mateo"], especial)      # corregir otros datos sí puede
+    assert j.obtener_jugador(con, familia["mateo"]).mensualidad_id == especial
+    torneo = ajustes.guardar_concepto(con, admin, ajustes.Concepto(None, "Torneo", "otro", 100, False))
+    with pytest.raises(ErrorUsuario, match="no existe"):
+        poner_mensualidad(con, admin, familia["mateo"], torneo)
+
+
+def test_no_se_desactiva_una_mensualidad_que_alguien_paga(con, admin, familia):
+    especial = otra_mensualidad(con, admin)
+    poner_mensualidad(con, admin, familia["mateo"], especial)
+    apagada = ajustes.Concepto(especial, "Mensualidad especial", "mensualidad", 40000, True, False)
+    with pytest.raises(ErrorUsuario, match="La paga 1 jugador"):
+        ajustes.guardar_concepto(con, admin, apagada)
+    poner_mensualidad(con, admin, familia["mateo"], ajustes.mensualidad_general_id(con))
+    assert j.obtener_jugador(con, familia["mateo"]).mensualidad_id is None      # la general se guarda sin elegir
+    ajustes.guardar_concepto(con, admin, apagada)
+    assert cg.concepto_de_tipo(con, "mensualidad").nombre == "Mensualidad"

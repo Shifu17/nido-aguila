@@ -124,6 +124,9 @@ class PestanaGenerar(QWidget):
             texto = f"{len(nuevas)} por generar · {formato(sum(p.neto for p in nuevas))}"
             if len(props) > len(nuevas):
                 texto += f" · {len(props) - len(nuevas)} ya generados"
+            otras = sum(1 for p in props if p.otra_mensualidad)
+            if otras:
+                texto += f" · {otras} con otra mensualidad"
             if self.tipo.currentData() == "mensualidad" and periodo:
                 texto += f" · vence el {fecha_larga(cg.vencimiento_de(self.con, periodo))}"
             self.info.setText(cg.SIN_MENSUALIDAD if sin_precio else texto)
@@ -143,7 +146,8 @@ class PestanaGenerar(QWidget):
             self.tabla.setItem(i, 0, celda(p.jugador, dato=p, color=gris, ayuda=f"Jugador #{p.numero}"))
             self.tabla.setItem(i, 1, celda(p.categoria, color=gris))
             self.tabla.setItem(i, 2, celda(p.tutor, color=gris))
-            self.tabla.setItem(i, 3, celda(formato(p.importe), derecha=True, color=gris))
+            self.tabla.setItem(i, 3, celda(formato(p.importe), derecha=True, color=gris,
+                                           ayuda=p.otra_mensualidad))
             self.tabla.setItem(i, 4, celda(formato(p.descuento) if p.descuento else "", derecha=True, color=gris))
             self.tabla.setItem(i, 5, celda(p.motivo or "", color=gris, ayuda=p.motivo or ""))
             self.tabla.setItem(i, 6, celda(formato(p.neto), derecha=True, color=gris))

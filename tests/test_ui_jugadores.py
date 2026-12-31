@@ -277,3 +277,89 @@ def test_pagina_completa(con, admin, familia):
     assert p.pestanas.count() == 2
     p.recargar()
     assert p.jugadores.tabla.rowCount() == 2 and p.tutores.tabla.rowCount() == 1
+
+
+# --- Mensualidad y foto ----------------------------------------------------------------
+
+@pytest.fixture
+def foto(tmp_path) -> str:
+    """Apaisada: la mitad izquierda roja y la derecha azul."""
+    from PySide6.QtGui import QColor, QImage, QPainter
+    imagen = QImage(3000, 1500, QImage.Format.Format_RGB32)
+    imagen.fill(QColor("red"))
+    p = QPainter(imagen)
+    p.fillRect(1500, 0, 1500, 1500, QColor("blue"))
+    p.end()
+    ruta = str(tmp_path / "foto.png")
+    assert imagen.save(ruta)
+    return ruta
+
+
+def _color(jpeg: bytes, x: int) -> str:
+    from PySide6.QtGui import QImage
+    imagen = QImage.fromData(jpeg)
+    assert (imagen.width(), imagen.height()) == (400, 400)
+    c = imagen.pixelColor(x, 200)
+    return "rojo" if c.red() > 200 else "azul" if c.blue() > 200 else "otro"
+
+
+def test_inscribir_con_foto_y_otra_mensualidad(con, admin, familia, mensajes, foto):
+    from nido_aguila.servicios import ajustes
+    especial = ajustes.guardar_concepto(con, admin, ajustes.Concepto(None, "Especial", "mensualidad", 40000, True))
+    d = ui.DialogoJugador(None, con, admin, tutor_id=familia["tutor"])
+    assert [d.mensualidad.itemText(i) for i in range(2)] == ["Mensualidad · $600.00", "Especial · $400.00"]
+    d.nombre.setText("Mateo López")
+    d.nacimiento.setText("10/10/2016")
+    d.mensualidad.setCurrentIndex(1)
+    d.foto.cargar(foto)
+    d.foto.marco.mover(-1000, 0)                    # arrastrada a la izquierda: queda la mitad derecha
+    d._guardar_y_otro()
+    mateo = svc.buscar_jugadores(con, "Mateo")[0].jugador
+    guardada = svc.leer_foto(con, admin, mateo.id)
+    assert mateo.mensualidad_id == especial and guardada and len(guardada) < svc.MAX_FOTO
+    assert _color(guardada, 20) == _color(guardada, 380) == "azul"
+    assert d.foto.contenido() is None and d.mensualidad.currentData() is None       # el siguiente empieza vacío
+
+    e = ui.DialogoJugador(None, con, admin, mateo)
+    assert e.mensualidad.currentData() == especial and not e.foto.cambio
+    e.nombre.setText("Mateo López Díaz")
+    e._intentar()
+    assert svc.leer_foto(con, admin, mateo.id) == guardada                 # no se vuelve a comprimir
+    e = ui.DialogoJugador(None, con, admin, svc.obtener_jugador(con, mateo.id))
+    e.foto.quitar.click()
+    e._intentar()
+    assert svc.leer_foto(con, admin, mateo.id) is None
+
+
+def test_foto_acercar_no_se_sale_de_la_imagen(foto):
+    from nido_aguila.ui.foto import CampoFoto
+    c = CampoFoto()
+    c.cargar(foto)
+    c.barra.setValue(400)
+    for paso in (5000, -5000):
+        c.marco.mover(paso, paso)
+        r = c.marco.recorte()
+        assert r.left() >= 0 and r.top() >= 0 and r.right() <= 2000 and r.bottom() <= 1000 and r.width() == 250
+
+
+def test_foto_exige_aviso_de_privacidad(con, cajero, familia, mensajes, foto):
+    otro = svc.guardar_tutor(con, cajero, svc.Tutor(None, "José Peña", "8180001234"))
+    d = ui.DialogoJugador(None, con, cajero, tutor_id=otro)
+    assert not d.foto.elegir.isEnabled() and "aviso de privacidad" in d.foto.nota.text()
+    assert not d.mensualidad.isEnabled()                                    # la cambia un administrador
+    d.nombre.setText("Leo Peña")
+    d.nacimiento.setText("10/10/2016")
+    d.foto.cargar(foto)
+    d._intentar()
+    assert "aviso de privacidad" in d.mensaje.text() and not svc.buscar_jugadores(con, "Leo")
+
+
+def test_archivo_que_no_es_foto(con, cajero, familia, tmp_path):
+    from nido_aguila.servicios.errores import ErrorUsuario
+    from nido_aguila.ui.foto import leer_imagen
+    malo = tmp_path / "x.jpg"
+    malo.write_text("hola")
+    with pytest.raises(ErrorUsuario, match="No se pudo abrir la foto"):
+        leer_imagen(str(malo))
+    with pytest.raises(ErrorUsuario, match="foto no se pudo usar"):
+        svc.inscribir_jugador(con, cajero, familia["tutor"], "Leo", date(2016, 1, 1), foto=b"<svg/>")

@@ -189,6 +189,8 @@ def test_nuevo_concepto_y_cambio_de_precio(con, admin):
 def test_reglas_de_conceptos(con, admin):
     mensualidad = a.listar_conceptos(con)[0]
     with pytest.raises(ErrorUsuario, match="Uniforme u Otro"):
+        a.guardar_concepto(con, admin, a.Concepto(None, "Otra inscripción", "inscripcion", 100, True))
+    with pytest.raises(ErrorUsuario, match="de cuánto es"):
         a.guardar_concepto(con, admin, a.Concepto(None, "Otra mensualidad", "mensualidad", 0, True))
     with pytest.raises(ErrorUsuario, match="no se puede desactivar"):
         a.guardar_concepto(con, admin, replace(mensualidad, activo=False))

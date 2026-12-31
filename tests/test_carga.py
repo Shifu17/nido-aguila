@@ -77,6 +77,35 @@ def test_revisar_no_guarda_y_cargar_si(con, admin, tmp_path):
         carga.cargar(con, admin, otra)
 
 
+def test_plantilla_trae_los_grupos_por_categoria(con, admin, tmp_path):
+    ids = {c.nombre: c.id or 0 for c in ajustes.listar_categorias(con)}
+    for categoria, grupo in (("2015", "A"), ("2015", "B"), ("2014", "A"), ("Femenil", "Tarde")):
+        ajustes.guardar_grupo(con, admin, ajustes.Grupo(None, ids[categoria], grupo, "Beto", "Lunes"))
+    apagado = ajustes.guardar_grupo(con, admin, ajustes.Grupo(None, ids["2015"], "Viejo"))
+    ajustes.guardar_grupo(con, admin, ajustes.Grupo(apagado, ids["2015"], "Viejo", activo=False))
+    ruta = llenar(con, tmp_path / "p.xlsx",
+                  nino("De La Lista", grupo="2015 · B"),
+                  nino("Sin Punto", grupo="2015 a"),
+                  nino("Como Antes", grupo="A"),
+                  nino("Otro Año", grupo="2014 · A"),
+                  nino("Vale Peña", grupo="Femenil · Tarde"),
+                  nino("Año A Mano", categoria="2014", grupo="2014 · A"),
+                  nino("No Coincide", categoria="2014", grupo="2015 · A"),
+                  nino("Desactivado", grupo="2015 · Viejo"))
+    libro = load_workbook(ruta)
+    lista = [c.value for c in libro["Listas"]["B"] if c.value]
+    assert sorted(lista[1:]) == ["2014 · A", "2015 · A", "2015 · B", "Femenil · Tarde"]
+    assert ("2015 · B", "Beto · Lunes") in [f[:2] for f in libro["Instrucciones"].iter_rows(values_only=True)]
+    r = carga.revisar(con, admin, ruta)
+    assert [f.categoria for f in r.filas[:6]] == ["2015 · B", "2015 · A", "2015 · A", "2014 · A", "Femenil · Tarde",
+                                                  "2014 · A"]
+    assert [bool(f.mensaje) for f in r.filas[:6]] == [False, False, False, True, False, False]
+    assert "nació en 2015" in r.filas[3].mensaje
+    assert "es de la categoría 2015" in r.filas[6].mensaje and "no tiene un grupo" in r.filas[7].mensaje
+    carga.cargar(con, admin, r)
+    assert j.buscar_jugadores(con, "De La Lista")[0].grupo == "B"
+
+
 def test_problemas_por_renglon_y_se_cargan_los_buenos(con, admin, tmp_path):
     ruta = llenar(con, tmp_path / "p.xlsx",
                   nino("Bien Uno"),

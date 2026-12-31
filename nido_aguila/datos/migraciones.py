@@ -484,6 +484,23 @@ CREATE TABLE operaciones_remotas (
 CREATE INDEX ix_operaciones_remotas_creado ON operaciones_remotas (creado);
 """
 
+M010_OTRAS_MENSUALIDADES_Y_FOTO = """
+-- Además de la general (la primera, la de siempre), el club puede tener otras mensualidades con su precio. El cargo se
+-- crea siempre con el concepto de la general y el importe de la que paga el jugador: así `ux_cargos_periodo` sigue
+-- impidiendo dos mensualidades del mismo mes aunque le cambien la suya.
+DROP INDEX ux_conceptos_tipo_unico;
+CREATE UNIQUE INDEX ux_conceptos_tipo_unico ON conceptos (tipo) WHERE tipo = 'inscripcion';
+ALTER TABLE jugadores ADD COLUMN mensualidad_id INTEGER REFERENCES conceptos(id);   -- NULL = la general
+
+-- Foto del jugador: cuadrada, JPEG y ligera. Va en la base para que entre en los respaldos.
+CREATE TABLE fotos_jugador (
+  jugador_id INTEGER PRIMARY KEY REFERENCES jugadores(id),
+  imagen BLOB NOT NULL,
+  actualizada TEXT NOT NULL,
+  usuario_id INTEGER REFERENCES usuarios(id)
+);
+"""
+
 MIGRACIONES: list[tuple[int, str, str]] = [
     (1, "inicial", M001_INICIAL),
     (2, "segundo teléfono del tutor", M002_TUTORES),
@@ -494,4 +511,5 @@ MIGRACIONES: list[tuple[int, str, str]] = [
     (7, "CURP, grupos, recargos y documentos", M007_CURP_GRUPOS_RECARGOS_DOCUMENTOS),
     (8, "mensualidad única, datos del tutor y comunicados", M008_MENSUALIDAD_UNICA_TUTOR_COMUNICADOS),
     (9, "dos computadoras", M009_DOS_COMPUTADORAS),
+    (10, "otras mensualidades y foto del jugador", M010_OTRAS_MENSUALIDADES_Y_FOTO),
 ]

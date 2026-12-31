@@ -117,11 +117,12 @@ def guardar_ficha(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, 
 @remota
 def inscribir_con_ficha(con: sqlite3.Connection, por: Sesion | None, ficha: Ficha, tutor_id: int, nombre: str,
                         fecha_nac: date, categoria_id: int | None = None, numero: int | None = None,
-                        fecha_alta: date | None = None, curp: str | None = None, grupo_id: int | None = None) -> int:
+                        fecha_alta: date | None = None, curp: str | None = None, grupo_id: int | None = None,
+                        mensualidad_id: int | None = None, foto: bytes | None = None) -> int:
     """Inscribe al jugador y guarda su ficha, si trae algo. Si la ficha tiene un error, tampoco se inscribe."""
     with transaccion(con):
         nuevo = inscribir_jugador(con, por, tutor_id, nombre, fecha_nac, categoria_id, numero, fecha_alta, curp,
-                                  grupo_id)
+                                  grupo_id, mensualidad_id, foto)
         if not ficha.vacia:
             guardar_ficha(con, por, nuevo, ficha)
         return nuevo

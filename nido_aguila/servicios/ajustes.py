@@ -16,6 +16,7 @@ from nido_aguila.recursos import CARPETA as RECURSOS
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.dinero import formato, porcentaje_texto
 from nido_aguila.servicios.errores import ErrorUsuario
+from nido_aguila.servicios.texto import cuenta, plural
 from nido_aguila.servicios.tiempo import hoy
 from nido_aguila.servicios.usuarios import Sesion, requiere_admin
 
@@ -373,7 +374,7 @@ class Concepto:
     id: int | None
     nombre: str
     tipo: str
-    precio: int         # centavos; el de la mensualidad es el mismo para todo el club
+    precio: int         # centavos
     aplica_descuentos: bool
     activo: bool = True
 
@@ -393,14 +394,20 @@ def listar_conceptos(con: sqlite3.Connection, solo_activos: bool = False) -> lis
     recargo = _valores(con).get("concepto_recargo", "0")
     sql = ("SELECT * FROM conceptos WHERE id<>" + str(int(recargo)) + (" AND activo=1" if solo_activos else "")
            + " ORDER BY CASE tipo WHEN 'mensualidad' THEN 0 WHEN 'inscripcion' THEN 1"
-             " WHEN 'uniforme' THEN 2 ELSE 3 END, nombre")
+             " WHEN 'uniforme' THEN 2 ELSE 3 END, CASE tipo WHEN 'mensualidad' THEN id END, nombre")
     return [Concepto(f["id"], f["nombre"], f["tipo"], f["precio"], bool(f["aplica_descuentos"]), bool(f["activo"]))
             for f in con.execute(sql)]
 
 
 @remota
+def mensualidad_general_id(con: sqlite3.Connection) -> int:
+    """La mensualidad de quien no tiene otra elegida: la primera, que no se puede desactivar."""
+    return con.execute("SELECT MIN(id) FROM conceptos WHERE tipo='mensualidad'").fetchone()[0]
+
+
+@remota
 def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
-    """Crea (id=None) o modifica un concepto. Los nuevos solo pueden ser 'uniforme' u 'otro'."""
+    """Crea (id=None) o modifica un concepto. Inscripción solo hay una; mensualidades puede haber varias."""
     requiere_admin(por)
     nombre = " ".join(c.nombre.split())
     if not nombre:
@@ -409,8 +416,10 @@ def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
         raise ErrorUsuario("El precio no puede ser negativo.")
     with transaccion(con):
         if c.id is None:
-            if c.tipo not in ("uniforme", "otro"):
-                raise ErrorUsuario("Solo se pueden agregar conceptos de tipo Uniforme u Otro.")
+            if c.tipo not in ("mensualidad", "uniforme", "otro"):
+                raise ErrorUsuario("Solo se pueden agregar conceptos de tipo Mensualidad, Uniforme u Otro.")
+            if c.tipo == "mensualidad" and c.precio <= 0:
+                raise ErrorUsuario("Escribe de cuánto es la mensualidad.")
             try:
                 nuevo = con.execute("INSERT INTO conceptos (nombre, tipo, precio, aplica_descuentos, activo)"
                                     " VALUES (?,?,?,?,?)",
@@ -426,7 +435,13 @@ def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
         if antes["tipo"] != c.tipo:
             raise ErrorUsuario("El tipo de un concepto no se puede cambiar.")
         if antes["tipo"] == "mensualidad" and not c.activo:
-            raise ErrorUsuario("La mensualidad no se puede desactivar.")
+            if c.id == mensualidad_general_id(con):
+                raise ErrorUsuario("La mensualidad general no se puede desactivar.")
+            n = con.execute("SELECT COUNT(*) FROM jugadores WHERE mensualidad_id=? AND estatus='activo'",
+                            (c.id,)).fetchone()[0]
+            if n:
+                raise ErrorUsuario(f"{plural(n, 'La paga', 'La pagan')} {cuenta(n, 'jugador')}: antes elígeles otra "
+                                   "mensualidad en «Jugadores», «Editar».")
         if antes["tipo"] == "mensualidad" and c.precio <= 0:
             raise ErrorUsuario("Escribe de cuánto es la mensualidad.")
         try:

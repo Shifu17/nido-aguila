@@ -2,9 +2,11 @@
 
 Reglas de descuento (se guardan en el cargo al generarlo, así cambiar la tabla no altera lo ya cobrado):
 - Hermanos: con N hermanos activos se aplica el % de la tabla del 2.º hijo en adelante; el mayor de
-  edad paga completo (la mensualidad es la misma para todos).
+  edad paga completo (aunque paguen mensualidades de distinto precio).
 - Beca: porcentaje por jugador, con vigencia por meses.
 - Beca + hermanos: se aplica solo el mayor, nunca se suman.
+- Mensualidad: la general o la que tenga elegida el jugador (`jugadores.mensualidad_id`). El cargo lleva siempre el
+  concepto de la general, para que la base impida dos mensualidades del mismo mes.
 Solo se aplican descuentos a los conceptos marcados con «Se le aplican becas y descuento por hermanos».
 """
 from __future__ import annotations
@@ -18,7 +20,7 @@ from datetime import date
 from nido_aguila.datos.conexion import transaccion
 from nido_aguila.red.remota import remota
 from nido_aguila.servicios.ajustes import (Concepto, concepto_recargo_id, descuento_por_hermanos,
-                                          leer_descuentos_hermanos, leer_general, leer_recargos)
+                                          leer_descuentos_hermanos, leer_general, leer_recargos, listar_conceptos)
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.dinero import formato, porcentaje_de, porcentaje_texto
 from nido_aguila.servicios.errores import ErrorUsuario
@@ -171,7 +173,7 @@ class Descuento:
 def _elegibles(con: sqlite3.Connection, hasta_alta: str) -> list[sqlite3.Row]:
     """Jugadores activos dados de alta a más tardar en ese periodo ('AAAA-MM' o 'AAAA')."""
     return con.execute(
-        "SELECT j.id, j.numero, j.nombre, j.tutor_id, j.fecha_nac, c.nombre AS categoria, c.orden,"
+        "SELECT j.id, j.numero, j.nombre, j.tutor_id, j.fecha_nac, j.mensualidad_id, c.nombre AS categoria, c.orden,"
         " t.nombre AS tutor FROM jugadores j JOIN categorias c ON c.id=j.categoria_id"
         " JOIN tutores t ON t.id=j.tutor_id"
         " WHERE j.estatus='activo' AND substr(j.fecha_alta, 1, ?) <= ? ORDER BY c.orden, j.nombre COLLATE NOCASE",
@@ -192,7 +194,7 @@ def calcular_descuentos(con: sqlite3.Connection, filas: list[sqlite3.Row], mes: 
     for hijos in familias.values():
         n = len(hijos)
         pct_hermanos = descuento_por_hermanos(tabla, n) if n >= 2 else 0
-        # La mensualidad es la misma para todos: paga completo el mayor de edad.
+        # Paga completo el mayor de edad.
         completo = min(hijos, key=lambda f: (f["fecha_nac"], f["id"]))["id"]
         for f in hijos:
             hermanos = 0 if f["id"] == completo else pct_hermanos
@@ -227,6 +229,7 @@ class Propuesta:
     motivo: str | None
     vence: str
     existente: bool
+    otra_mensualidad: str = ""       # nombre de la suya, si no paga la general
 
     @property
     def neto(self) -> int:
@@ -246,7 +249,7 @@ SIN_MENSUALIDAD = "La mensualidad no tiene precio. Un administrador lo pone en A
 
 @remota
 def falta_mensualidad(con: sqlite3.Connection) -> bool:
-    """Todavía no se escribe de cuánto es la mensualidad del club: no se puede generar."""
+    """Todavía no se escribe de cuánto es la mensualidad general del club: no se puede generar."""
     return concepto_de_tipo(con, "mensualidad").precio <= 0
 
 
@@ -276,16 +279,21 @@ def proponer(con: sqlite3.Connection, tipo: str, periodo: str) -> list[Propuesta
         raise ErrorUsuario("Solo se generan mensualidades e inscripciones; lo demás se agrega por jugador.")
     existentes = {f[0] for f in con.execute(
         "SELECT jugador_id FROM cargos WHERE concepto_id=? AND periodo=? AND cancelado=0", (concepto.id, periodo))}
-    descuentos = calcular_descuentos(con, filas, mes) if concepto.aplica_descuentos else {}
+    otras = {c.id: c for c in listar_conceptos(con) if c.tipo == "mensualidad" and c.id != concepto.id} \
+        if tipo == "mensualidad" and concepto.precio > 0 else {}
+    con_descuento = any(c.aplica_descuentos for c in (concepto, *otras.values()))
+    descuentos = calcular_descuentos(con, filas, mes) if con_descuento else {}
     propuestas = []
     for f in filas:
-        importe = concepto.precio
+        suyo = otras.get(f["mensualidad_id"], concepto)
+        importe = suyo.precio
         if importe <= 0:
             continue
-        d = descuentos.get(f["id"], Descuento(0, None))
+        d = descuentos.get(f["id"], Descuento(0, None)) if suyo.aplica_descuentos else Descuento(0, None)
         propuestas.append(Propuesta(f["id"], f["numero"], f["nombre"], f["categoria"], f["tutor"], concepto.id, tipo,
                                     periodo, descripcion, importe, d.porcentaje, porcentaje_de(importe, d.porcentaje),
-                                    d.motivo, vence, f["id"] in existentes))
+                                    d.motivo, vence, f["id"] in existentes,
+                                    "" if suyo is concepto else suyo.nombre))
     return propuestas
 
 

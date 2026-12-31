@@ -162,6 +162,9 @@ dato de cada familia. {recargos} explica la regla de recargos.</p>
 caracteres, coincidir con la fecha de nacimiento y no estar repetida.</li>
 <li>La categoría se asigna sola por el año de nacimiento; las que son a mano (Femenil) se eligen. Si la categoría
 tiene <b>grupos</b>, elige el suyo.</li>
+<li>Si paga otra mensualidad, elígela en «Mensualidad» (solo un administrador).</li>
+<li><b>Foto</b> (opcional): «Elegir foto…», arrástrala dentro del círculo y acércala con la barra. El tutor debe haber
+firmado el aviso de privacidad. Se cambia o se quita con «Editar».</li>
 <li>Para varios hermanos usa «Guardar e inscribir a otro hermano».</li>
 </ol>
 <h3>Buscar</h3>
@@ -187,6 +190,8 @@ programa lo avisa. Conserva su número y su historial.</p>
 <li><b>Hermanos:</b> un renglón para cada uno, con el mismo nombre y teléfono del tutor. Quedan en la misma familia.</li>
 <li>Opcional: RFC y domicilio del tutor, y la <b>ficha médica</b> del jugador. La ficha solo se carga si el renglón trae la
 fecha en que el tutor firmó el aviso de privacidad.</li>
+<li>En «Grupo» sale la lista de los grupos del club con su categoría (2015 · A); al elegirlo no hace falta llenar la
+categoría. Si agregas grupos en «Ajustes», descarga otra vez la plantilla.</li>
 <li>Si dejas vacía la categoría, se asigna por año de nacimiento; si dejas vacío el número, toma el siguiente.</li>
 </ol>
 <h3>2. Revisar</h3>
@@ -220,6 +225,13 @@ cambia en «Ajustes», pestaña «Documentos».</p>
 </ol>
 <p>Genéralas el <b>día 1</b>: a una mensualidad que se genera tarde no se le cobra el recargo de los días que ya
 pasaron.</p>
+<h3>Jugadores que pagan otra mensualidad</h3>
+<ol>
+<li>En «Ajustes», pestaña «Conceptos», «Nuevo concepto»: elige el tipo «Mensualidad (otro precio)» y escribe cuánto es.</li>
+<li>En «Jugadores», elige al jugador, «Editar», y en «Mensualidad» escoge la suya. También se puede al inscribirlo.</li>
+</ol>
+<p>Lo hace un administrador. Vale para lo que se genere después: lo ya generado no cambia. Si es solo un descuento por
+unos meses, usa una beca.</p>
 <h3>Estado de cuenta</h3>
 <p>Todo lo de una familia: qué se le cobró, qué pagó y qué debe. «Agregar cargo» es para torneos, viajes o una
 inscripción. Un administrador puede usar «Cancelar cargo», siempre con motivo.</p>
@@ -263,7 +275,8 @@ renglón.</li>
 <li>«Grupos»: una categoría puede tener varios (2015 A, 2015 B), cada uno con su entrenador y horario.</li>
 <li>«Recargos»: días y cantidades por pago tardío, y desde qué mes se cobran.</li>
 <li>«Hermanos»: el descuento según cuántos hijos activos tiene el tutor.</li>
-<li>«Conceptos»: la <b>mensualidad</b> (una sola para todos; cambiarla no altera lo ya generado), inscripción, uniformes, torneos y sus precios.</li>
+<li>«Conceptos»: la <b>mensualidad</b> (cambiarla no altera lo ya generado), inscripción, uniformes, torneos y sus precios.
+Si algunos pagan otra cantidad: «Nuevo concepto», tipo «Mensualidad (otro precio)».</li>
 <li>«Documentos»: los papeles que se le piden a cada jugador.</li>
 <li>«Usuarios»: una cuenta por persona. El recibo y el corte dicen quién cobró.</li>
 <li>«Computadoras»: para cobrar y capturar en otra computadora del club al mismo tiempo. En esta (la principal)

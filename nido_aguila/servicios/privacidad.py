@@ -46,11 +46,11 @@ nos proporciona y de su protección, conforme a la Ley Federal de Protección de
 de los Particulares.</p>
 
 <p><b>Datos que recabamos.</b> Del padre, madre o tutor: nombre, RFC, domicilio, teléfonos, correo electrónico y
-un contacto de emergencia. Del jugador: nombre, fecha de nacimiento, CURP, categoría y los documentos de inscripción. <b>Datos sensibles:</b> información de
+un contacto de emergencia. Del jugador: nombre, fotografía, fecha de nacimiento, CURP, categoría y los documentos de inscripción. <b>Datos sensibles:</b> información de
 salud del jugador (tipo de sangre, alergias, padecimientos, medicamentos, servicio médico y certificado
 médico).</p>
 
-<p><b>Para qué los usamos.</b> (1) Inscribir al jugador y asignarle su categoría; (2) llevar el control de
+<p><b>Para qué los usamos.</b> (1) Inscribir al jugador, identificarlo y asignarle su categoría; (2) llevar el control de
 mensualidades, cargos y recibos; (3) enviarle recordatorios de pago y avisos del club por teléfono o
 WhatsApp; (4) atender al jugador y avisarle a usted en caso de una emergencia durante entrenamientos,
 partidos o viajes; (5) felicitar al jugador en su cumpleaños, con un mensaje a usted o con su nombre en el grupo

@@ -13,9 +13,10 @@ from datetime import date
 
 from nido_aguila.datos.conexion import transaccion
 from nido_aguila.red.remota import remota
-from nido_aguila.servicios.ajustes import Categoria, categoria_para_anio, listar_categorias
+from nido_aguila.servicios.ajustes import (Categoria, categoria_para_anio, listar_categorias, listar_conceptos,
+                                          mensualidad_general_id)
 from nido_aguila.servicios.bitacora import registrar
-from nido_aguila.servicios.errores import ErrorUsuario
+from nido_aguila.servicios.errores import ErrorPermiso, ErrorUsuario
 from nido_aguila.servicios.tiempo import ahora, de_iso, fecha_corta, hoy, iso
 from nido_aguila.servicios.usuarios import Sesion
 
@@ -25,6 +26,7 @@ MOTIVOS_BAJA = ["Dejó de asistir", "Cambio de domicilio", "Cambio de club", "Le
                 "Motivos personales"]
 ANIO_MINIMO = 1990
 MAX_NUMERO = 99999
+MAX_FOTO = 300 * 1024            # la pantalla ya la manda recortada y ligera
 _CORREO = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # CURP: 4 letras, fecha AAMMDD, sexo (H, M o X), entidad (2 letras), 3 consonantes, homoclave y dígito.
 _CURP = re.compile(r"[A-Z][AEIOUX][A-Z]{2}(\d{2})(\d{2})(\d{2})[HMX][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}([0-9A-Z])\d")
@@ -290,6 +292,7 @@ class Jugador:
     fecha_alta: str
     curp: str | None = None
     grupo_id: int | None = None
+    mensualidad_id: int | None = None      # None = la general
 
 
 @dataclass(frozen=True)
@@ -312,7 +315,7 @@ class Movimiento:
 
 def _jugador(f: sqlite3.Row) -> Jugador:
     return Jugador(f["id"], f["tutor_id"], f["numero"], f["nombre"], f["fecha_nac"], f["categoria_id"],
-                   f["estatus"], f["fecha_alta"], f["curp"], f["grupo_id"])
+                   f["estatus"], f["fecha_alta"], f["curp"], f["grupo_id"], f["mensualidad_id"])
 
 
 @remota
@@ -410,10 +413,51 @@ def _no_duplicado(con: sqlite3.Connection, nombre: str, fecha_nac: date, excepto
             raise ErrorUsuario(f"{f['nombre']} ya está registrado con el número {f['numero']}.")
 
 
+# --- Mensualidad y foto --------------------------------------------------------------
+
+def _mensualidad_de(con: sqlite3.Connection, por: Sesion, elegida: int | None, antes: int | None) -> int | None:
+    """La mensualidad que se guarda (None = la general). Cambiarla es de administradores, como las becas."""
+    if elegida == mensualidad_general_id(con):
+        elegida = None
+    if elegida == antes:
+        return antes
+    if not por.es_admin:
+        raise ErrorPermiso("Solo un administrador puede cambiar la mensualidad de un jugador.")
+    if elegida is not None and not any(c.id == elegida and c.tipo == "mensualidad"
+                                       for c in listar_conceptos(con, solo_activos=True)):
+        raise ErrorUsuario("Esa mensualidad no existe o está desactivada.")
+    return elegida
+
+
+def _nombre_mensualidad(con: sqlite3.Connection, mensualidad_id: int | None) -> str:
+    return con.execute("SELECT nombre FROM conceptos WHERE id=?",
+                       (mensualidad_id or mensualidad_general_id(con),)).fetchone()[0]
+
+
+def _guardar_foto(con: sqlite3.Connection, por: Sesion, jugador_id: int, tutor: Tutor, foto: bytes) -> None:
+    if not foto.startswith(b"\xff\xd8\xff") or len(foto) > MAX_FOTO:
+        raise ErrorUsuario("La foto no se pudo usar. Elige otra imagen JPG o PNG.")
+    if tutor.consentimiento_fecha is None:
+        raise ErrorUsuario("Para guardar la foto, el tutor debe firmar antes el aviso de privacidad (se registra en "
+                           "Jugadores, «Tutores y familias»). Quita la foto para guardar sin ella.")
+    con.execute("INSERT INTO fotos_jugador (jugador_id, imagen, actualizada, usuario_id) VALUES (?,?,?,?)"
+                " ON CONFLICT (jugador_id) DO UPDATE SET imagen=excluded.imagen, actualizada=excluded.actualizada,"
+                " usuario_id=excluded.usuario_id", (jugador_id, foto, ahora(), por.id))
+
+
+@remota
+def leer_foto(con: sqlite3.Connection, por: Sesion | None, jugador_id: int) -> bytes | None:
+    """La foto del jugador (JPEG), o None si no tiene."""
+    _requiere_sesion(por)
+    f = con.execute("SELECT imagen FROM fotos_jugador WHERE jugador_id=?", (jugador_id,)).fetchone()
+    return bytes(f[0]) if f else None
+
+
 @remota
 def inscribir_jugador(con: sqlite3.Connection, por: Sesion | None, tutor_id: int, nombre: str, fecha_nac: date,
                       categoria_id: int | None = None, numero: int | None = None,
-                      fecha_alta: date | None = None, curp: str | None = None, grupo_id: int | None = None) -> int:
+                      fecha_alta: date | None = None, curp: str | None = None, grupo_id: int | None = None,
+                      mensualidad_id: int | None = None, foto: bytes | None = None) -> int:
     """Da de alta a un jugador. categoria_id=None la asigna por año; numero=None toma el siguiente.
 
     La CURP es opcional; si se escribe, debe coincidir con la fecha de nacimiento y no repetirse."""
@@ -431,32 +475,38 @@ def inscribir_jugador(con: sqlite3.Connection, por: Sesion | None, tutor_id: int
         assert categoria.id is not None
         curp = normalizar_curp(curp, fecha_nac)
         grupo_id = _grupo_de(con, grupo_id, categoria.id)
+        mensualidad_id = _mensualidad_de(con, por, mensualidad_id, None)
         _numero_libre(con, numero)
         _no_duplicado(con, nombre, fecha_nac)
         _curp_libre(con, curp)
         nuevo = con.execute(
             "INSERT INTO jugadores (tutor_id, numero, nombre, fecha_nac, categoria_id, estatus, fecha_alta, creado,"
-            " curp, grupo_id) VALUES (?,?,?,?,?,'activo',?,?,?,?)",
+            " curp, grupo_id, mensualidad_id) VALUES (?,?,?,?,?,'activo',?,?,?,?,?)",
             (tutor_id, numero, nombre, iso(fecha_nac), categoria.id, iso(fecha_alta), ahora(), curp,
-             grupo_id)).lastrowid
+             grupo_id, mensualidad_id)).lastrowid
         assert nuevo is not None
         con.execute("INSERT INTO movimientos_jugador (jugador_id, tipo, fecha, usuario_id) VALUES (?,'alta',?,?)",
                     (nuevo, iso(fecha_alta), por.id))
-        registrar(con, por, "alta de jugador", f"#{numero} {nombre}, {categoria.nombre}, tutor {tutor.nombre}")
+        if foto is not None:
+            _guardar_foto(con, por, nuevo, tutor, foto)
+        otra = f", {_nombre_mensualidad(con, mensualidad_id)}" if mensualidad_id else ""
+        registrar(con, por, "alta de jugador",
+                  f"#{numero} {nombre}, {categoria.nombre}, tutor {tutor.nombre}{otra}")
         return nuevo
 
 
 @remota
 def editar_jugador(con: sqlite3.Connection, por: Sesion | None, jugador_id: int, tutor_id: int, nombre: str,
                    fecha_nac: date, categoria_id: int | None, numero: int, curp: object = _IGUAL,
-                   grupo_id: object = _IGUAL) -> None:
+                   grupo_id: object = _IGUAL, mensualidad_id: object = _IGUAL, foto: object = _IGUAL) -> None:
     """Corrige los datos de un jugador. La fecha de alta y el estatus cambian con baja y reingreso.
 
-    curp y grupo_id: si no se pasan, se quedan como estaban (el grupo se quita si cambia de categoría)."""
+    curp, grupo_id, mensualidad_id y foto: si no se pasan, se quedan como estaban (el grupo se quita si cambia de
+    categoría). mensualidad_id=None es la general; foto=None la quita."""
     por = _requiere_sesion(por)
     with transaccion(con):
         antes = obtener_jugador(con, jugador_id)
-        obtener_tutor(con, tutor_id)
+        tutor = obtener_tutor(con, tutor_id)
         nombre = _validar_datos(nombre, fecha_nac, numero)
         if categoria_id == antes.categoria_id:
             # Ya estaba en esa categoría: se respeta aunque se haya desactivado (temporada anterior).
@@ -471,13 +521,24 @@ def editar_jugador(con: sqlite3.Connection, por: Sesion | None, jugador_id: int,
             nuevo_grupo = antes.grupo_id if categoria_id == antes.categoria_id else None
         else:
             nuevo_grupo = _grupo_de(con, _entero_o_none(grupo_id), categoria_id)
+        nueva_mens = antes.mensualidad_id if mensualidad_id is _IGUAL else _mensualidad_de(
+            con, por, _entero_o_none(mensualidad_id), antes.mensualidad_id)
         _numero_libre(con, numero, jugador_id)
         _no_duplicado(con, nombre, fecha_nac, jugador_id)
         _curp_libre(con, nueva_curp, jugador_id)
         con.execute("UPDATE jugadores SET tutor_id=?, numero=?, nombre=?, fecha_nac=?, categoria_id=?, curp=?,"
-                    " grupo_id=? WHERE id=?",
-                    (tutor_id, numero, nombre, iso(fecha_nac), categoria_id, nueva_curp, nuevo_grupo, jugador_id))
+                    " grupo_id=?, mensualidad_id=? WHERE id=?",
+                    (tutor_id, numero, nombre, iso(fecha_nac), categoria_id, nueva_curp, nuevo_grupo, nueva_mens,
+                     jugador_id))
         cambios = []
+        if isinstance(foto, bytes):
+            _guardar_foto(con, por, jugador_id, tutor, foto)
+            cambios.append("foto nueva")
+        elif foto is None and con.execute("DELETE FROM fotos_jugador WHERE jugador_id=?", (jugador_id,)).rowcount:
+            cambios.append("se quitó la foto")
+        if antes.mensualidad_id != nueva_mens:
+            cambios.append(f"mensualidad: {_nombre_mensualidad(con, antes.mensualidad_id)} → "
+                           f"{_nombre_mensualidad(con, nueva_mens)}")
         if antes.curp != nueva_curp:
             cambios.append("cambio de CURP" if nueva_curp else "se quitó la CURP")   # sin el dato: es personal
         if antes.grupo_id != nuevo_grupo:

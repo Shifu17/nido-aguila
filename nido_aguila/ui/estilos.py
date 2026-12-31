@@ -29,6 +29,9 @@ QMainWindow, QDialog, #pagina {{ background: {FONDO}; }}
 #barraLateral QPushButton#botonAyuda {{ border: 1px solid {MARINO_BORDE}; color: white; font-weight: 600; padding: 7px 10px; }}
 #barraLateral QPushButton#botonAyuda:hover {{ background: {MARINO_2}; border-color: {AMARILLO}; }}
 #barraLateral QPushButton:focus {{ border: 1px solid {AMARILLO}; }}
+QSlider::groove:horizontal {{ background: {BORDE}; height: 4px; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {MARINO}; height: 4px; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {MARINO}; width: 16px; margin: -6px 0; border-radius: 8px; }}
 #bloqueUsuario {{ background: {MARINO_2}; border-radius: 10px; }}
 #bloqueUsuario QLabel#avatar {{
     background: {AMARILLO}; color: {MARINO}; border-radius: 17px; font-weight: 700; font-size: 10pt;

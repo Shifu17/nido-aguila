@@ -132,9 +132,9 @@ def test_valores_de_fabrica_de_la_migracion_7(tmp_path):
         c.close()
 
 
-def test_solo_un_concepto_de_mensualidad(con):
+def test_solo_un_concepto_de_inscripcion(con):
     with pytest.raises(sqlite3.IntegrityError):
-        con.execute("INSERT INTO conceptos (nombre, tipo) VALUES ('Mensualidad 2', 'mensualidad')")
+        con.execute("INSERT INTO conceptos (nombre, tipo) VALUES ('Inscripción 2', 'inscripcion')")
     con.execute("INSERT INTO conceptos (nombre, tipo, precio) VALUES ('Torneo', 'otro', 25000)")
     con.execute("INSERT INTO conceptos (nombre, tipo, precio) VALUES ('Viaje', 'otro', 80000)")
 
@@ -262,3 +262,19 @@ def test_base_de_la_version_1_se_actualiza(tmp_path):
     assert version(con) == ULTIMA
     assert tuple(con.execute("SELECT nombre, telefono2 FROM tutores").fetchone()) == ("Ana", None)
     con.close()
+
+
+def test_migracion_10_conserva_la_mensualidad_y_a_los_jugadores(tmp_path):
+    raw = sqlite3.connect(tmp_path / "v9.db", isolation_level=None)
+    raw.row_factory = sqlite3.Row
+    migrar(raw, MIGRACIONES[:9])
+    raw.execute("UPDATE conceptos SET precio=55000 WHERE tipo='mensualidad'")
+    raw.execute("INSERT INTO tutores (nombre, telefono, creado) VALUES ('Ana','8440000000','2026-01-01')")
+    raw.execute("INSERT INTO jugadores (tutor_id, numero, nombre, fecha_nac, categoria_id, fecha_alta, creado)"
+                " VALUES (1, 1, 'Luis', '2015-03-04', 1, '2026-01-01', '2026-01-01')")
+    migrar(raw)
+    assert raw.execute("SELECT nombre, mensualidad_id FROM jugadores").fetchone()[:] == ("Luis", None)
+    assert [f[0] for f in raw.execute("SELECT precio FROM conceptos WHERE tipo='mensualidad'")] == [55000]
+    with pytest.raises(sqlite3.IntegrityError):         # inscripción sigue siendo una sola
+        raw.execute("INSERT INTO conceptos (nombre, tipo) VALUES ('Otra', 'inscripcion')")
+    raw.close()

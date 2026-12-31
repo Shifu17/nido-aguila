@@ -25,7 +25,7 @@ from nido_aguila.ui.comun import (CampoFecha, Formulario, Sugerencias, agregar_s
 from nido_aguila.ui.documentos import abrir_archivo, guardar_pdf
 from nido_aguila.ui.estilos import NARANJA, ROJO, SUAVE, VERDE
 from nido_aguila.ui.expedientes import DialogoDocumentos
-
+from nido_aguila.ui.foto import CampoFoto
 
 
 def combo_categorias(con: sqlite3.Connection, automatica: bool, actual: int | None = None) -> QComboBox:
@@ -38,6 +38,18 @@ def combo_categorias(con: sqlite3.Connection, automatica: bool, actual: int | No
             c.addItem(cat.nombre if cat.activa else f"{cat.nombre} (inactiva)", cat.id)
     if actual is not None:
         c.setCurrentIndex(max(0, c.findData(actual)))
+    return c
+
+
+def combo_mensualidades(con: sqlite3.Connection, actual: int | None) -> QComboBox:
+    """La general (None) y las demás activas, con su precio (y la del jugador aunque esté inactiva)."""
+    c = QComboBox()
+    general = ajustes.mensualidad_general_id(con)
+    for m in ajustes.listar_conceptos(con):
+        if m.tipo == "mensualidad" and (m.activo or m.id == actual):
+            c.addItem(f"{m.nombre} · {formato(m.precio)}" + ("" if m.activo else " (inactiva)"),
+                      None if m.id == general else m.id)
+    c.setCurrentIndex(max(0, c.findData(actual)) if actual is not None else 0)
     return c
 
 
@@ -264,6 +276,13 @@ class DialogoJugador(Formulario):
         self.numero.setRange(1, svc.MAX_NUMERO)
         self.numero.setValue(jugador.numero if jugador else svc.siguiente_numero(con))
         self.numero.setFixedWidth(110)
+        self.mensualidad = combo_mensualidades(con, jugador.mensualidad_id if jugador else None)
+        self.mensualidad.setEnabled(sesion.es_admin and self.mensualidad.count() > 1)
+        self.mensualidad.setToolTip("Solo un administrador puede cambiarla." if not sesion.es_admin else
+                                    "Para poner otro precio, agrégalo en «Ajustes», pestaña «Conceptos»."
+                                    if self.mensualidad.count() == 1 else
+                                    "Vale para las mensualidades que se generen desde ahora.")
+        self.foto = CampoFoto(svc.leer_foto(con, sesion, jugador.id) if jugador else None)
         self.formulario.addRow("Tutor", fila_tutor)
         self.formulario.addRow("Nombre del jugador", self.nombre)
         self.formulario.addRow("Fecha de nacimiento", self.nacimiento)
@@ -271,6 +290,7 @@ class DialogoJugador(Formulario):
         self.formulario.addRow("Categoría", self.categoria)
         self.formulario.addRow("", self.que_toca)
         self.formulario.addRow("Grupo", self.grupo)
+        self.formulario.addRow("Mensualidad", self.mensualidad)
         self.formulario.addRow("Número de jugador", self.numero)
         self.alta = CampoFecha(hoy())
         self.exito = etiqueta("", "exito")
@@ -283,9 +303,20 @@ class DialogoJugador(Formulario):
             otro = self.botones.addButton("Guardar e inscribir a otro hermano",
                                           QDialogButtonBox.ButtonRole.ActionRole)
             otro.clicked.connect(self._guardar_y_otro)
+        caja = self.layout()
+        assert isinstance(caja, QVBoxLayout)
+        caja.removeItem(self.formulario)
+        self.columnas = QHBoxLayout()
+        self.columnas.setSpacing(28)
+        self.columnas.addWidget(self.foto, 0, Qt.AlignmentFlag.AlignTop)
+        self.columnas.addLayout(self.formulario, 5)
+        caja.insertLayout(0, self.columnas)
+        self.setMinimumWidth(700)
         self.ficha: CamposFicha | None = None
         if jugador is None and sesion.es_admin:
             self._agregar_ficha()
+        self.tutor.currentTextChanged.connect(self._segun_tutor)
+        self._segun_tutor()
         self.nacimiento.textChanged.connect(self._actualizar_categoria)
         self.categoria.currentIndexChanged.connect(self._actualizar_categoria)
         self._actualizar_categoria()
@@ -299,23 +330,17 @@ class DialogoJugador(Formulario):
         derecha.addRow(etiqueta("Ficha médica (opcional)", "titulo2"))
         derecha.addRow(self.nota_ficha)
         self.ficha.agregar_a(derecha)
-        caja = self.layout()
-        assert isinstance(caja, QVBoxLayout)
-        caja.removeItem(self.formulario)
-        columnas = QHBoxLayout()
-        columnas.setSpacing(28)
-        columnas.addLayout(self.formulario, 1)
-        columnas.addLayout(derecha, 1)
-        caja.insertLayout(0, columnas)
-        self.setMinimumWidth(980)
-        self.tutor.currentTextChanged.connect(self._ficha_disponible)
-        self._ficha_disponible()
+        self.columnas.addLayout(derecha, 4)
+        self.setMinimumWidth(1200)
 
-    def _ficha_disponible(self, *_args) -> None:
-        """Sin el aviso de privacidad firmado no se captura la ficha."""
-        assert self.ficha is not None
+    def _segun_tutor(self, *_args) -> None:
+        """Sin el aviso de privacidad firmado no se capturan la foto ni la ficha."""
         tutor_id = self.tutor.tutor_id()
         firmado = tutor_id is not None and svc.obtener_tutor(self.con, tutor_id).consentimiento_fecha is not None
+        self.foto.permitir(firmado, "Primero elige al tutor." if tutor_id is None else
+                           "El tutor todavía no firma el aviso de privacidad.")
+        if self.ficha is None:
+            return
         for w in self.ficha.widgets():
             w.setEnabled(firmado)
         self.nota_ficha.setText(
@@ -371,11 +396,14 @@ class DialogoJugador(Formulario):
             ficha_medica.inscribir_con_ficha(
                 self.con, self.sesion, self.ficha.leer() if self.ficha and con_ficha else ficha_medica.Ficha(),
                 tutor_id, self.nombre.text(), nacimiento, categoria, self.numero.value(),
-                self.alta.fecha("la fecha de alta"), self.curp.text(), self.grupo.currentData())
+                self.alta.fecha("la fecha de alta"), self.curp.text(), self.grupo.currentData(),
+                self.mensualidad.currentData(), self.foto.contenido())
             self.inscritos.append(" ".join(self.nombre.text().split()))
         else:
+            foto = {"foto": self.foto.contenido()} if self.foto.cambio else {}
             svc.editar_jugador(self.con, self.sesion, self.original.id, tutor_id, self.nombre.text(), nacimiento,
-                               categoria, self.numero.value(), self.curp.text(), self.grupo.currentData())
+                               categoria, self.numero.value(), self.curp.text(), self.grupo.currentData(),
+                               self.mensualidad.currentData(), **foto)
         return None
 
     def _guardar_y_otro(self) -> None:
@@ -393,6 +421,8 @@ class DialogoJugador(Formulario):
         self.curp.clear()
         self.nacimiento.clear()
         self.categoria.setCurrentIndex(0)
+        self.mensualidad.setCurrentIndex(0)
+        self.foto.poner(None)
         self.numero.setValue(svc.siguiente_numero(self.con))
         if self.ficha is not None:
             self.ficha.poner(ficha_medica.Ficha())        # la del siguiente hermano empieza vacía

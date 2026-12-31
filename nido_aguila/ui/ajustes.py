@@ -216,7 +216,7 @@ class PestanaCategorias(QWidget):
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
         caja.addWidget(etiqueta("Cada año de nacimiento pertenece a una sola categoría. Las categorías no se borran: "
-                                "se desactivan al cambiar de temporada. La mensualidad es la misma para todas: se "
+                                "se desactivan al cambiar de temporada. La mensualidad no depende de la categoría: se "
                                 "cambia en «Conceptos».",
                                 "ayuda"))
         nueva, editar = boton("Nueva categoría", "primario"), boton("Editar")
@@ -543,6 +543,7 @@ class DialogoConcepto(Formulario):
         if concepto is None:
             self.tipo.addItem("Otro (torneo, viaje…)", "otro")
             self.tipo.addItem("Uniforme", "uniforme")
+            self.tipo.addItem("Mensualidad (otro precio)", "mensualidad")
         else:
             self.tipo.addItem(ajustes.TIPOS_CONCEPTO[c.tipo], c.tipo)
             self.tipo.setEnabled(False)
@@ -556,10 +557,23 @@ class DialogoConcepto(Formulario):
         self.formulario.addRow("Precio", self.precio)
         self.formulario.addRow("", self.descuentos)
         self.formulario.addRow("", self.activo)
-        if c.tipo == "mensualidad":
-            self.formulario.addRow(etiqueta("Es la misma para todos los jugadores. Cambiarla no altera las "
-                                            "mensualidades ya generadas.", "ayuda"))
+        self.nota = etiqueta("", "ayuda")
+        self.formulario.addRow(self.nota)
+        self.general = c.id is not None and c.id == ajustes.mensualidad_general_id(con)
+        if self.general:
             self.activo.setEnabled(False)
+        self.tipo.currentIndexChanged.connect(self._segun_tipo)
+        self._segun_tipo()
+
+    def _segun_tipo(self) -> None:
+        mensualidad = self.tipo.currentData() == "mensualidad"
+        self.nota.setVisible(mensualidad)
+        self.nota.setText("Es la general: la pagan los jugadores que no tienen otra elegida. Cambiarla no altera las "
+                          "mensualidades ya generadas." if self.general else
+                          "Para los jugadores que pagan otra cantidad: elígela en «Jugadores», al inscribirlos o "
+                          "editarlos. Cambiar su precio no altera las mensualidades ya generadas.")
+        if self.original.id is None:
+            self.descuentos.setChecked(mensualidad)      # como la general; se puede quitar
 
     def guardar(self) -> None:
         c = replace(self.original, nombre=self.nombre.text(), tipo=self.tipo.currentData(), precio=self.precio.centavos(),
@@ -572,8 +586,9 @@ class PestanaConceptos(QWidget):
         super().__init__()
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
-        caja.addWidget(etiqueta("Lo que se le puede cobrar a un jugador. La mensualidad es la misma para "
-                                "todos. Agrega aquí torneos, viajes u otros cargos.", "ayuda"))
+        caja.addWidget(etiqueta("Lo que se le puede cobrar a un jugador. Agrega aquí torneos, viajes u "
+                                "otros cargos. Si algunos pagan otra mensualidad, agrégala con su precio y elígela "
+                                "en los datos de cada jugador.", "ayuda"))
         nuevo, editar = boton("Nuevo concepto", "primario"), boton("Editar")
         nuevo.clicked.connect(lambda: self._abrir(None))
         editar.clicked.connect(self._editar)

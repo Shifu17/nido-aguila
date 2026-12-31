@@ -426,6 +426,20 @@ def test_documento_escaneado_desde_la_segunda_pc(con, servidor, vinculo, admin, 
             documentos.guardar_documento(remota, sesion, familia["jugador"], tipo, None, (extension, contenido))
 
 
+def test_foto_y_mensualidad_desde_la_segunda_pc(con, vinculo, admin, familia):
+    from nido_aguila.servicios import ajustes
+    remota = _remota(vinculo)
+    sesion = usuarios.iniciar_sesion(remota, "oscar", "secreta1")
+    otra = ajustes.guardar_concepto(remota, sesion, ajustes.Concepto(None, "Especial", "mensualidad", 40000, True))
+    tutor = jugadores.guardar_tutor(remota, sesion, jugadores.Tutor(None, "Eva Ríos", "8445556677",
+                                                                    consentimiento_fecha="2026-01-01"))
+    foto = b"\xff\xd8\xff" + bytes(range(256))
+    nuevo = jugadores.inscribir_jugador(remota, sesion, tutor, "Iker Ríos", date(2015, 5, 5), mensualidad_id=otra,
+                                        foto=foto)
+    assert jugadores.leer_foto(remota, sesion, nuevo) == jugadores.leer_foto(con, admin, nuevo) == foto
+    assert jugadores.obtener_jugador(remota, nuevo).mensualidad_id == otra
+
+
 def test_logo_nuevo_desde_la_segunda_pc(con, vinculo, admin, tmp_path):
     from nido_aguila.servicios import ajustes
     remota = _remota(vinculo)

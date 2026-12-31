@@ -235,7 +235,8 @@ def main() -> None:
                            "a:ajustes.impresora.impresora|a:ajustes.impresora.papel|a:ajustes.impresora.copias",
                            "a:ajustes.impresora.probar", "a:ajustes.impresora.guardar"]),
         "respaldos.png": ("respaldos", None, respaldos, "pagina",
-                          ["t", "b:Respaldar ahora", "b:Elegir USB", "b:Restaurar…", "b:Restablecer"]),
+                          ["t", "b:Respaldar ahora", "b:Elegir USB", "b:Restaurar…", "a:respaldos.respaldos.ver", "b:Guardar copia en",
+                           "b:Restablecer"]),
     }
     figuras = {f.archivo: f for t in ayuda.TEMAS for f in t.figuras}
     assert set(figuras) == set(planes), set(figuras) ^ set(planes)

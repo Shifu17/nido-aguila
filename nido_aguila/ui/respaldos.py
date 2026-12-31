@@ -119,8 +119,8 @@ class PestanaRespaldos(QWidget):
         caja.addWidget(etiqueta(
             "El programa se respalda solo al abrirlo (si no hay respaldo del día), cada hora si hubo cambios y al "
             f"cerrarlo; se guardan los últimos {respaldo.CONSERVAR_DIARIOS} días y los últimos "
-            f"{respaldo.CONSERVAR_OTROS} de cada hora. Si la USB del club está conectada, los respaldos también "
-            "se copian ahí: así los datos no se pierden aunque falle esta computadora.", "ayuda"))
+            f"{respaldo.CONSERVAR_OTROS} de cada hora. Si la USB del club está conectada, todo también "
+            "se copia ahí. Además se guarda uno de cada mes, que no se borra: están en «De cada mes».", "ayuda"))
         self.estado_usb = etiqueta("")
         caja.addWidget(self.estado_usb)
         ahora, usb, restaurar = boton("Respaldar ahora", "primario"), boton("Elegir USB…"), boton("Restaurar…", "peligro")
@@ -130,14 +130,22 @@ class PestanaRespaldos(QWidget):
         restaurar.clicked.connect(self._restaurar)
         desde_archivo.clicked.connect(self._desde_archivo)
         abrir.clicked.connect(lambda: abrir_archivo(self._carpeta()))
+        self.copia = boton("Guardar copia en…")
+        self.copia.setToolTip("Guarda el respaldo elegido en otra carpeta de esta computadora o en una memoria")
+        self.copia.clicked.connect(self._guardar_copia)
+        self.ver = QComboBox()
+        self.ver.addItem("Recientes", False)
+        self.ver.addItem("De cada mes", True)
+        self.ver.currentIndexChanged.connect(self.cargar)
         restaurar.setToolTip("Regresa los datos a como estaban en el respaldo elegido de la lista")
-        caja.addLayout(barra(ahora, usb, restaurar, desde_archivo, abrir))
+        caja.addLayout(barra(ahora, usb, abrir, restaurar, desde_archivo))
+        caja.addLayout(barra(etiqueta("Ver:"), self.ver, self.copia))
         self.tabla = tabla(["Fecha", "Tipo", "Tamaño", "Archivo"])
         self.tabla.doubleClicked.connect(self._restaurar)
         self.tabla.poner_vacio("Todavía no hay respaldos.", "Se crean solos al abrir, cada hora y al cerrar el programa.",
                                "Respaldar ahora", self._ahora, "hard-drive")
         caja.addWidget(self.tabla, 1)
-        self._revisar = segun_seleccion(self.tabla, restaurar)
+        self._revisar = segun_seleccion(self.tabla, restaurar, self.copia)
 
         caja.addWidget(etiqueta("Versión del programa", "titulo2"))
         self.version = etiqueta(f"Nido Águila {__version__}. Al abrir, el programa busca en internet si hay "
@@ -156,16 +164,19 @@ class PestanaRespaldos(QWidget):
         self.cargar()
 
     def _carpeta(self) -> Path:
-        c = respaldo.carpeta(self.con)
+        c = respaldo.carpeta_meses(self.con) if self.ver.currentData() else respaldo.carpeta(self.con)
         c.mkdir(parents=True, exist_ok=True)
         return c
 
     def cargar(self) -> None:
-        lista = respaldo.listar(self.con)
+        por_mes = bool(self.ver.currentData())
+        lista = respaldo.listar_meses(self.con) if por_mes else respaldo.listar(self.con)
         self.tabla.setRowCount(len(lista))
         for i, r in enumerate(lista):
             self.tabla.setItem(i, 0, celda(_cuando(r), dato=r))
-            self.tabla.setItem(i, 1, celda(r.tipo_texto))
+            self.tabla.setItem(i, 1, celda(
+                r.mes_texto + (f" · {r.tipo_texto.lower()}" if r.tipo == "antes-de-restablecer" else "") if por_mes
+                else r.tipo_texto))
             self.tabla.setItem(i, 2, celda(_tamano(r.tamano), True))
             self.tabla.setItem(i, 3, celda(r.ruta.name))
         ajustar_columnas(self.tabla)
@@ -190,6 +201,21 @@ class PestanaRespaldos(QWidget):
         self.cargar()
         copiado = " y en la USB" if respaldo.usb_conectada(self.con) else ""
         aviso(self, f"Respaldo hecho ({r.ruta.name}). Quedó en la carpeta de respaldos{copiado}.")
+
+    def _guardar_copia(self) -> None:
+        r = dato_seleccionado(self.tabla)
+        if not isinstance(r, respaldo.Respaldo):
+            return
+        lugar = QFileDialog.getExistingDirectory(self, "Elige la carpeta o la memoria")
+        if not lugar:
+            return
+        try:
+            destino = respaldo.guardar_copia(self.con, self.sesion, r, Path(lugar))
+        except ErrorUsuario as e:
+            error(self, str(e))
+            return
+        aviso(self, f"Copia guardada en:\n{destino}\n\nLleva datos personales de jugadores y tutores: guárdala en un "
+                    "lugar seguro. Los documentos escaneados no van en esta copia; esos solo se copian a la USB del club.")
 
     def _usb(self) -> None:
         unidades = respaldo.unidades_extraibles()

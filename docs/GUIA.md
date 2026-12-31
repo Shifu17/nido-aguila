@@ -17,7 +17,7 @@ No pide permisos de administrador. Los datos del club se guardan aparte (`%LOCAL
 - El programa pregunta **cómo se va a usar esta computadora**. Si el club tiene una sola, elige **«Esta es la computadora principal»**. Para una segunda computadora, ve a la sección 8.
 - Luego pide crear la cuenta del **administrador**. Al crearla muestra un **código de recuperación**: anótalo en papel y guárdalo. Sirve para poner una contraseña nueva si se olvida.
 - Si el club ya tenía datos en otra computadora, en esa misma pantalla pulsa **«¿Ya tenías datos? Restaurar un respaldo»** y elige el respaldo (en la USB: carpeta `NidoAguila respaldos`).
-- En **Ajustes** el administrador captura los datos del club, el logo, las categorías, la mensualidad (en **Ajustes → Conceptos**; si algunos jugadores pagan otra cantidad, ahí mismo **Nuevo concepto**, tipo **Mensualidad (otro precio)**, y se elige en los datos de cada jugador), el enlace del grupo de WhatsApp, el descuento por hermanos, los conceptos de cobro (inscripción, uniformes con su precio…) y los usuarios de quienes cobran.
+- En **Ajustes** el administrador captura los datos del club, el logo, las categorías, la mensualidad (en **Ajustes → Conceptos**; si algunos jugadores pagan otra cantidad, ahí mismo **Nueva mensualidad**, las que hagan falta, y se elige en los datos de cada jugador), el enlace del grupo de WhatsApp, el descuento por hermanos, los conceptos de cobro (inscripción, uniformes con su precio…) y los usuarios de quienes cobran.
 - Para registrar a todos los jugadores de una vez: **Carga masiva**. Descarga la plantilla de Excel, llena un renglón por jugador con los datos de su tutor (también RFC, domicilio y ficha médica, opcionales), súbela y revisa antes de guardar. La columna «Grupo» trae la lista de los grupos configurados con su categoría (2015 · A). La ficha médica solo se carga si el tutor ya firmó el aviso de privacidad. Borra el archivo al terminar: lleva datos de salud de menores.
 - En **Respaldos** (grupo Sistema) conecta la USB del club y pulsa **Elegir USB…**.
 
@@ -65,6 +65,8 @@ Desde entonces, al cobrar, **Imprimir tickets** saca primero el original para el
 
 - El programa **se respalda solo** al abrirlo, cada hora si hubo cambios y al cerrarlo (se guardan uno por día de los últimos 30 días y los últimos 10 de cada hora).
 - Si la **USB del club** está conectada, el respaldo se copia ahí también. Conéctala por lo menos una vez a la semana: el inicio avisa si pasan 7 días sin copiar.
+- También queda **uno de cada mes**, que no se borra: en esta computadora y en la USB del club, carpeta `Respaldos por mes`. En la pantalla: **Ver → De cada mes**.
+- Para guardar un respaldo en otra carpeta o en otra memoria: elígelo de la lista y **Guardar copia en…**.
 - **Guarda la USB en un lugar seguro**: lleva datos personales y médicos de los jugadores.
 - Para regresar a un respaldo: **Respaldos → Restaurar…** (antes guarda cómo estaban los datos, por si hay que deshacerlo).
 - Para **empezar de cero** (desinstalar no borra los usuarios ni los datos): **Respaldos → Restablecer el sistema…**, escribe `BORRAR` y tu contraseña. El programa queda como recién instalado y pide crear el administrador. Antes guarda un respaldo; los respaldos y los documentos escaneados no se borran de la computadora.

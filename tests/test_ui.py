@@ -175,6 +175,24 @@ def test_dialogo_categoria_valida_y_guarda(con, admin):
     assert any(c.nombre == "2019" and not c.por_anio for c in ajustes.listar_categorias(con))
 
 
+def test_dialogo_concepto_cambia_de_tipo(con, admin):
+    d = ui_ajustes.DialogoConcepto(None, con, admin, None, "mensualidad")
+    assert d.tipo.currentData() == "mensualidad" and d.descuentos.isChecked()
+    d.nombre.setText("Porteros")
+    d.precio.setText("400")
+    d._intentar()
+    porteros = next(c for c in ajustes.listar_conceptos(con) if c.nombre == "Porteros")
+    d = ui_ajustes.DialogoConcepto(None, con, admin, porteros)
+    assert d.tipo.isEnabled()
+    d.tipo.setCurrentIndex(d.tipo.findData("otro"))
+    d._intentar()
+    assert next(c for c in ajustes.listar_conceptos(con) if c.nombre == "Porteros").tipo == "otro"
+    general, inscripcion = ajustes.listar_conceptos(con)[:2]
+    for fijo in (general, inscripcion):
+        d = ui_ajustes.DialogoConcepto(None, con, admin, fijo)
+        assert not d.tipo.isEnabled() and "tipo no cambia" in d.nota.text()
+
+
 def test_dialogo_concepto_mensualidad(con, admin):
     mensualidad = ajustes.listar_conceptos(con)[0]
     d = ui_ajustes.DialogoConcepto(None, con, admin, mensualidad)

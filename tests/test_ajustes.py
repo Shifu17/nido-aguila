@@ -200,3 +200,34 @@ def test_reglas_de_conceptos(con, admin):
         a.guardar_concepto(con, admin, a.Concepto(None, "uniforme", "uniforme", 0, False))
     with pytest.raises(ErrorUsuario, match="de cuánto es"):
         a.guardar_concepto(con, admin, replace(mensualidad, precio=0))
+
+
+def test_cambiar_el_tipo_de_un_concepto(con, admin):
+    from datetime import date
+
+    from nido_aguila.servicios import jugadores as j
+    general, inscripcion, uniforme = a.listar_conceptos(con)
+    cid = a.guardar_concepto(con, admin, a.Concepto(None, "Mensualidad porteros", "otro", 0, False))
+    porteros = next(c for c in a.listar_conceptos(con) if c.id == cid)
+    with pytest.raises(ErrorUsuario, match="de cuánto es"):
+        a.guardar_concepto(con, admin, replace(porteros, tipo="mensualidad"))
+    assert next(c for c in a.listar_conceptos(con) if c.id == cid).tipo == "otro"      # no quedó a medias
+    porteros = replace(porteros, tipo="mensualidad", precio=45000)
+    a.guardar_concepto(con, admin, porteros)
+    assert ("cambio de tipo de concepto", "Mensualidad porteros: Otro → Mensualidad") in [
+        tuple(f) for f in con.execute("SELECT accion, detalle FROM bitacora")]
+    tutor = j.guardar_tutor(con, admin, j.Tutor(None, "Ana López", "8441234567"))
+    luis = j.inscribir_jugador(con, admin, tutor, "Luis López", date(2015, 3, 4), mensualidad_id=cid)
+    with pytest.raises(ErrorUsuario, match="La paga 1 jugador"):
+        a.guardar_concepto(con, admin, replace(porteros, tipo="otro"))
+    con.execute("UPDATE jugadores SET estatus='baja' WHERE id=?", (luis,))
+    a.guardar_concepto(con, admin, replace(porteros, tipo="otro"))
+    assert j.obtener_jugador(con, luis).mensualidad_id is None
+    for fijo in (general, inscripcion):
+        with pytest.raises(ErrorUsuario, match="tipo"):
+            a.guardar_concepto(con, admin, replace(fijo, tipo="uniforme"))
+    with pytest.raises(ErrorUsuario, match="tipo"):
+        a.guardar_concepto(con, admin, replace(uniforme, tipo="inscripcion"))
+    recargo = a.concepto_recargo_id(con)
+    with pytest.raises(ErrorUsuario, match="tipo"):
+        a.guardar_concepto(con, admin, a.Concepto(recargo, "Recargo por pago tardío", "mensualidad", 100, False))

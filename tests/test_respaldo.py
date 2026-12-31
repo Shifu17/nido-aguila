@@ -87,6 +87,67 @@ def test_cada_hora_solo_si_hubo_cambios(con, admin, reloj):
     assert tipos.count("cada-hora") == r.CONSERVAR_OTROS and tipos.count("diario") == 1
 
 
+def meses(base) -> dict[str, list[str]]:
+    return {c.name: sorted(x.name for x in c.iterdir()) for c in sorted((base / r.CARPETA_MESES).iterdir())}
+
+
+def test_uno_de_cada_mes_que_no_se_borra(con, admin, usb, reloj):
+    destino = r.marcar_usb(con, admin, usb[0])
+    for _ in range(100):                                   # del 4 de diciembre al 14 de marzo
+        reloj["t"] += timedelta(days=1)
+        r.automatico(con)
+    esperado = {"2026-12 diciembre": ["club_2026-12-31_090000_diario.db"],
+                "2027-01 enero": ["club_2027-01-31_090000_diario.db"],
+                "2027-02 febrero": ["club_2027-02-28_090000_diario.db"],
+                "2027-03 marzo": ["club_2027-03-14_090000_diario.db"]}
+    assert meses(r.carpeta(con)) == esperado and meses(destino) == esperado
+    assert [x.mes_texto for x in r.listar_meses(con)] == ["Marzo 2027", "Febrero 2027", "Enero 2027", "Diciembre 2026"]
+    assert [x.tipo for x in r.listar(con)].count("diario") == r.CONSERVAR_DIARIOS      # los del mes no cuentan entre los recientes
+    # Con la USB desconectada dos meses, al conectarla le llegan los que faltan y no pierde los suyos.
+    usb_raiz = usb.pop()
+    for _ in range(60):
+        reloj["t"] += timedelta(days=1)
+        r.automatico(con)
+    (r.listar_meses(con)[-1].ruta).unlink()                # diciembre ya solo está en la USB
+    usb.append(usb_raiz)
+    r.copiar_a_usb(con)
+    assert list(meses(destino)) == ["2026-12 diciembre", "2027-01 enero", "2027-02 febrero", "2027-03 marzo",
+                                    "2027-04 abril", "2027-05 mayo"]
+
+
+def test_el_mes_conserva_lo_de_antes_de_restablecer(con, admin, reloj):
+    previo = r.restablecer(con, admin, "secreta1")
+    for _ in range(3):
+        reloj["t"] += timedelta(days=1)
+        r.automatico(con)
+    assert meses(r.carpeta(con)) == {"2026-12 diciembre": [previo.ruta.name, "club_2026-12-07_090000_diario.db"]}
+
+
+def test_restaurar_uno_del_mes_desde_la_usb_trae_los_escaneos(con, admin, usb, reloj):
+    from nido_aguila.servicios import documentos
+    escaneo = documentos.carpeta(con) / "jugador1_doc1_20261204_090000.pdf"
+    escaneo.parent.mkdir(parents=True)
+    escaneo.write_bytes(b"%PDF")
+    destino = r.marcar_usb(con, admin, usb[0])
+    escaneo.unlink()
+    r.restaurar(con, admin, next((destino / r.CARPETA_MESES).glob("*/*.db")))
+    assert escaneo.exists()
+
+
+def test_guardar_copia_donde_elija(con, admin, cajero, reloj, tmp_path):
+    uno = r.crear(con, "manual")
+    lugar = tmp_path / "memoria"
+    with pytest.raises(ErrorUsuario, match="No se pudo guardar"):
+        r.guardar_copia(con, admin, uno, lugar)            # la memoria ya no está
+    lugar.mkdir()
+    with pytest.raises(ErrorPermiso):
+        r.guardar_copia(con, cajero, uno, lugar)
+    copia = r.guardar_copia(con, admin, uno, lugar)
+    assert r.revisar(copia) == MIGRACIONES[-1][0] and [x.name for x in lugar.iterdir()] == [uno.ruta.name]
+    with pytest.raises(ErrorUsuario, match="ya está"):
+        r.guardar_copia(con, admin, uno, lugar)
+
+
 def test_respaldo_manual_solo_admin(con, admin, cajero, reloj):
     with pytest.raises(ErrorPermiso):
         r.respaldar_manual(con, cajero)

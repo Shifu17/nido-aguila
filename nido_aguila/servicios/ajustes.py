@@ -405,6 +405,39 @@ def mensualidad_general_id(con: sqlite3.Connection) -> int:
     return con.execute("SELECT MIN(id) FROM conceptos WHERE tipo='mensualidad'").fetchone()[0]
 
 
+TIPOS_EDITABLES = ("mensualidad", "uniforme", "otro")
+
+
+def tipo_editable(con: sqlite3.Connection, c: Concepto) -> bool:
+    """La mensualidad general y la inscripción son fijas: con ellas se generan los cargos de todos."""
+    return c.id is None or (c.tipo in TIPOS_EDITABLES and c.id != mensualidad_general_id(con))
+
+
+def _cambiar_tipo(con: sqlite3.Connection, por: Sesion, antes: Concepto, tipo: str) -> None:
+    """Dentro de la transacción de `guardar_concepto`. Los cargos ya hechos conservan su importe y su texto."""
+    if antes.id == mensualidad_general_id(con):
+        raise ErrorUsuario("El tipo de la mensualidad general no se cambia: la pagan los jugadores que no tienen otra.")
+    if antes.id == concepto_recargo_id(con) or antes.tipo not in TIPOS_EDITABLES:
+        raise ErrorUsuario("El tipo de ese concepto no se puede cambiar.")
+    if tipo not in TIPOS_EDITABLES:
+        raise ErrorUsuario("El tipo solo puede ser Mensualidad, Uniforme u Otro.")
+    if antes.tipo == "mensualidad":
+        _nadie_la_paga(con, antes.id)
+        # Los dados de baja que la tenían: si regresan, se les elige otra.
+        con.execute("UPDATE jugadores SET mensualidad_id=NULL WHERE mensualidad_id=?", (antes.id,))
+    con.execute("UPDATE conceptos SET tipo=? WHERE id=?", (tipo, antes.id))
+    registrar(con, por, "cambio de tipo de concepto",
+              f"{antes.nombre}: {TIPOS_CONCEPTO[antes.tipo]} → {TIPOS_CONCEPTO[tipo]}")
+
+
+def _nadie_la_paga(con: sqlite3.Connection, mensualidad_id: int | None) -> None:
+    n = con.execute("SELECT COUNT(*) FROM jugadores WHERE mensualidad_id=? AND estatus='activo'",
+                    (mensualidad_id,)).fetchone()[0]
+    if n:
+        raise ErrorUsuario(f"{plural(n, 'La paga', 'La pagan')} {cuenta(n, 'jugador')}: antes elígeles otra "
+                           "mensualidad en «Jugadores», «Editar».")
+
+
 @remota
 def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
     """Crea (id=None) o modifica un concepto. Inscripción solo hay una; mensualidades puede haber varias."""
@@ -416,7 +449,7 @@ def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
         raise ErrorUsuario("El precio no puede ser negativo.")
     with transaccion(con):
         if c.id is None:
-            if c.tipo not in ("mensualidad", "uniforme", "otro"):
+            if c.tipo not in TIPOS_EDITABLES:
                 raise ErrorUsuario("Solo se pueden agregar conceptos de tipo Mensualidad, Uniforme u Otro.")
             if c.tipo == "mensualidad" and c.precio <= 0:
                 raise ErrorUsuario("Escribe de cuánto es la mensualidad.")
@@ -433,16 +466,12 @@ def guardar_concepto(con: sqlite3.Connection, por: Sesion, c: Concepto) -> int:
         if antes is None:
             raise ErrorUsuario("El concepto no existe.")
         if antes["tipo"] != c.tipo:
-            raise ErrorUsuario("El tipo de un concepto no se puede cambiar.")
-        if antes["tipo"] == "mensualidad" and not c.activo:
+            _cambiar_tipo(con, por, Concepto(c.id, antes["nombre"], antes["tipo"], antes["precio"], False), c.tipo)
+        elif antes["tipo"] == "mensualidad" and not c.activo:
             if c.id == mensualidad_general_id(con):
                 raise ErrorUsuario("La mensualidad general no se puede desactivar.")
-            n = con.execute("SELECT COUNT(*) FROM jugadores WHERE mensualidad_id=? AND estatus='activo'",
-                            (c.id,)).fetchone()[0]
-            if n:
-                raise ErrorUsuario(f"{plural(n, 'La paga', 'La pagan')} {cuenta(n, 'jugador')}: antes elígeles otra "
-                                   "mensualidad en «Jugadores», «Editar».")
-        if antes["tipo"] == "mensualidad" and c.precio <= 0:
+            _nadie_la_paga(con, c.id)
+        if c.tipo == "mensualidad" and c.precio <= 0:
             raise ErrorUsuario("Escribe de cuánto es la mensualidad.")
         try:
             con.execute("UPDATE conceptos SET nombre=?, precio=?, aplica_descuentos=?, activo=? WHERE id=?",

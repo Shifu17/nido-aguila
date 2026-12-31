@@ -4,6 +4,9 @@
   (el del cierre reemplaza al de la mañana) y se conservan los últimos 30 días.
 - Cada hora, con el programa abierto y solo si hubo cambios desde el último respaldo.
 - Otros (cada hora, manual, antes de restaurar, antes de actualizar): se conservan los últimos 10 de cada tipo.
+- De cada mes: en `Respaldos por mes/2026-12 diciembre` queda el último respaldo del mes. No se borran, y también van a
+  la USB. El que se hizo antes de restablecer se queda junto al del mes: es de otro sistema.
+- Copia aparte: un administrador puede guardar cualquiera en la carpeta o la memoria que elija.
 - USB: solo la que un administrador marcó como «USB de respaldos» (lleva un archivo con el
   identificador del club), para no dejar datos del club en una USB cualquiera. Cada vez que hay un
   respaldo nuevo y la USB está conectada, se copia; si pasan varios días sin copiar, el inicio avisa.
@@ -32,6 +35,7 @@ from nido_aguila.servicios.ajustes import carpeta_de
 from nido_aguila.servicios.bitacora import registrar
 from nido_aguila.servicios.equipos import marca_cambios
 from nido_aguila.servicios.errores import ErrorUsuario
+from nido_aguila.servicios.tiempo import MESES
 from nido_aguila.servicios.usuarios import Sesion, hay_usuarios, requiere_admin, verificar_clave
 
 TIPOS = {
@@ -48,6 +52,7 @@ CADA = timedelta(hours=1)
 DIAS_SIN_USB = 7
 CARPETA_USB = "NidoAguila respaldos"
 MARCA_USB = "nido_aguila_respaldos.txt"
+CARPETA_MESES = "Respaldos por mes"
 _PATRON = re.compile(r"^club_(\d{4}-\d{2}-\d{2})_(\d{6})_([a-z-]+)\.db$")
 
 
@@ -57,6 +62,11 @@ class Respaldo:
     fecha: datetime
     tipo: str
     tamano: int
+
+    @property
+    def mes_texto(self) -> str:
+        """'Diciembre 2026'"""
+        return f"{MESES[self.fecha.month - 1].capitalize()} {self.fecha.year}"
 
     @property
     def tipo_texto(self) -> str:
@@ -88,6 +98,75 @@ def carpeta(con: sqlite3.Connection) -> Path:
 
 def listar(con: sqlite3.Connection) -> list[Respaldo]:
     return _en(carpeta(con))
+
+
+# --- De cada mes -----------------------------------------------------------------------------------
+
+def carpeta_meses(con: sqlite3.Connection) -> Path:
+    return carpeta(con) / CARPETA_MESES
+
+
+def _de_cada_mes(base: Path) -> list[Respaldo]:
+    if not base.is_dir():
+        return []
+    return sorted((r for mes in base.iterdir() if mes.is_dir() for r in _en(mes)), key=lambda r: r.fecha, reverse=True)
+
+
+def listar_meses(con: sqlite3.Connection) -> list[Respaldo]:
+    """El respaldo de cada mes, del más nuevo al más viejo."""
+    return _de_cada_mes(carpeta_meses(con))
+
+
+def _copiar(origen: Path, destino: Path) -> None:
+    """Nunca deja un archivo a medias con nombre de respaldo."""
+    temporal = destino.with_name(destino.name + ".tmp")
+    shutil.copyfile(origen, temporal)
+    temporal.replace(destino)
+
+
+def _guardar_por_mes(respaldos: list[Respaldo], base: Path) -> None:
+    """Deja en la carpeta de cada mes su respaldo más nuevo. Los meses que ya no vengan en la lista no se tocan."""
+    vistos: set[str] = set()
+    for r in sorted(respaldos, key=lambda x: x.fecha, reverse=True):
+        aparte = r.tipo == "antes-de-restablecer"          # lo de un sistema que se borró: siempre se conserva
+        mes = f"{r.fecha:%Y-%m} {MESES[r.fecha.month - 1]}"
+        if not aparte:
+            if mes in vistos:
+                continue
+            vistos.add(mes)
+        lugar = base / mes
+        ya = _en(lugar)
+        del_mes = [x for x in ya if x.tipo != "antes-de-restablecer"]
+        if any(x.ruta.name == r.ruta.name for x in ya) or (not aparte and any(x.fecha >= r.fecha for x in del_mes)):
+            continue
+        lugar.mkdir(parents=True, exist_ok=True)
+        _copiar(r.ruta, lugar / r.ruta.name)
+        if not aparte:
+            for viejo in del_mes:                          # solo cuando el nuevo ya quedó completo
+                viejo.ruta.unlink(missing_ok=True)
+
+
+def _al_mes(con: sqlite3.Connection) -> None:
+    """El respaldo normal ya quedó hecho: si este no se puede, no se detiene nada y se intenta en el siguiente."""
+    try:
+        _guardar_por_mes(listar(con), carpeta_meses(con))
+    except OSError:
+        return
+
+
+def guardar_copia(con: sqlite3.Connection, por: Sesion | None, r: Respaldo, lugar: Path) -> Path:
+    """Copia un respaldo a la carpeta que elija el administrador: de esta computadora o de una memoria."""
+    sesion = requiere_admin(por)
+    destino = lugar / r.ruta.name
+    if destino.exists():
+        raise ErrorUsuario("Ese respaldo ya está en esa carpeta.")
+    try:
+        _copiar(r.ruta, destino)
+    except OSError as e:
+        raise ErrorUsuario(f"No se pudo guardar ahí. Revisa que haya espacio y que la memoria siga conectada.\n\n{e}") from e
+    with transaccion(con):
+        registrar(con, sesion, "copia de respaldo", str(destino))
+    return destino
 
 
 def _depurar(lugar: Path) -> None:
@@ -125,6 +204,7 @@ def crear(con: sqlite3.Connection, tipo: str = "manual") -> Respaldo:
     except (OSError, sqlite3.Error, ErrorBase) as e:
         raise ErrorUsuario(f"No se pudo hacer el respaldo: {e}") from e
     _depurar(lugar)
+    _al_mes(con)
     nuevo = _leer(destino)
     assert nuevo is not None
     copiar_a_usb(con)
@@ -135,6 +215,7 @@ def automatico(con: sqlite3.Connection, al_cerrar: bool = False) -> Respaldo | N
     """Al abrir: solo si todavía no hay respaldo de hoy. Al cerrar: siempre (queda el último del día)."""
     hoy = _ahora().date()
     if not al_cerrar and any(r.tipo == "diario" and r.fecha.date() == hoy for r in listar(con)):
+        _al_mes(con)
         copiar_a_usb(con)
         return None
     return crear(con, "diario")
@@ -259,10 +340,9 @@ def copiar_a_usb(con: sqlite3.Connection) -> Path | None:
         en_usb = {r.ruta.name for r in _en(destino)}
         for r in reversed(listar(con)):
             if r.ruta.name not in en_usb:
-                temporal = destino / (r.ruta.name + ".tmp")
-                shutil.copyfile(r.ruta, temporal)
-                temporal.replace(destino / r.ruta.name)
+                _copiar(r.ruta, destino / r.ruta.name)
         _depurar(destino)
+        _guardar_por_mes(listar_meses(con), destino / CARPETA_MESES)
         # Los documentos escaneados de los jugadores (no cambian: solo se copian los que falten).
         escaneos = documentos.archivos(con)
         if escaneos:
@@ -270,9 +350,7 @@ def copiar_a_usb(con: sqlite3.Connection) -> Path | None:
             carpeta_docs.mkdir(exist_ok=True)
             for archivo in escaneos:
                 if not (carpeta_docs / archivo.name).exists():
-                    temporal = carpeta_docs / (archivo.name + ".tmp")
-                    shutil.copyfile(archivo, temporal)
-                    temporal.replace(carpeta_docs / archivo.name)
+                    _copiar(archivo, carpeta_docs / archivo.name)
     except OSError:
         return None
     with transaccion(con):
@@ -330,9 +408,7 @@ def _traer_documentos(con: sqlite3.Connection, origen: Path) -> None:
         destino.mkdir(parents=True, exist_ok=True)
         for archivo in origen.iterdir():
             if archivo.suffix.lower() in documentos.EXTENSIONES and not (destino / archivo.name).exists():
-                temporal = destino / (archivo.name + ".tmp")
-                shutil.copyfile(archivo, temporal)
-                temporal.replace(destino / archivo.name)
+                _copiar(archivo, destino / archivo.name)
     except OSError:
         return
 
@@ -358,7 +434,10 @@ def restaurar(con: sqlite3.Connection, por: Sesion | None, ruta: Path) -> Respal
         migrar(con)
     except ErrorBase as e:
         raise ErrorUsuario(str(e)) from e
-    _traer_documentos(con, ruta.parent / "documentos")
+    origen = ruta.parent
+    if origen.parent.name == CARPETA_MESES:         # los escaneos están junto a los demás respaldos
+        origen = origen.parent.parent
+    _traer_documentos(con, origen / "documentos")
     with transaccion(con):
         registrar(con, None, "respaldo restaurado",
                   f"{ruta.name} (por {por.usuario if por else 'instalación nueva'}, esquema {version(con)})")

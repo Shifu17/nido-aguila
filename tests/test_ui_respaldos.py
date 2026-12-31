@@ -50,6 +50,19 @@ def test_respaldar_y_elegir_usb(con, admin, mensajes, usb, monkeypatch):
     assert len(list((usb / respaldo.CARPETA_USB).glob("club_*.db"))) == 1
 
 
+def test_ver_por_mes_y_guardar_copia(con, admin, mensajes, tmp_path, monkeypatch):
+    p = ui_resp.PestanaRespaldos(con, admin)
+    p._ahora()
+    p.ver.setCurrentIndex(1)
+    tipo = p.tabla.item(0, 1)
+    assert p.tabla.rowCount() == 1 and tipo is not None and tipo.text().endswith(str(datetime.now().year))
+    assert not p.copia.isEnabled() and p._carpeta().name == respaldo.CARPETA_MESES
+    p.tabla.selectRow(0)
+    monkeypatch.setattr(ui_resp.QFileDialog, "getExistingDirectory", lambda *_: str(tmp_path))
+    p.copia.click()
+    assert "Copia guardada" in mensajes[-1] and len(list(tmp_path.glob("club_*_manual.db"))) == 1
+
+
 def test_restaurar_desde_la_lista(con, admin, mensajes):
     restaurado: list[bool] = []
     p = ui_resp.PestanaRespaldos(con, admin, lambda: restaurado.append(True))

@@ -533,20 +533,24 @@ class PestanaDocumentos(QWidget):
 
 class DialogoConcepto(Formulario):
     def __init__(self, padre: QWidget | None, con: sqlite3.Connection, sesion: Sesion,
-                 concepto: ajustes.Concepto | None) -> None:
-        super().__init__(padre, "Nuevo concepto" if concepto is None else "Editar concepto")
+                 concepto: ajustes.Concepto | None, tipo: str = "otro") -> None:
+        super().__init__(padre, "Editar concepto" if concepto else
+                         "Nueva mensualidad" if tipo == "mensualidad" else "Nuevo concepto")
         self.con, self.sesion = con, sesion
-        self.original = concepto or ajustes.Concepto(None, "", "otro", 0, False)
+        self.original = concepto or ajustes.Concepto(None, "", tipo, 0, tipo == "mensualidad")
         c = self.original
         self.nombre = campos.limitar(QLineEdit(c.nombre), campos.NOMBRE)
         self.tipo = QComboBox()
-        if concepto is None:
-            self.tipo.addItem("Otro (torneo, viaje…)", "otro")
+        if ajustes.tipo_editable(con, c):
+            self.tipo.addItem("Mensualidad", "mensualidad")
             self.tipo.addItem("Uniforme", "uniforme")
-            self.tipo.addItem("Mensualidad (otro precio)", "mensualidad")
+            self.tipo.addItem("Otro (torneo, viaje…)", "otro")
+            self.tipo.setCurrentIndex(self.tipo.findData(c.tipo))
         else:
             self.tipo.addItem(ajustes.TIPOS_CONCEPTO[c.tipo], c.tipo)
             self.tipo.setEnabled(False)
+        if c.id is None and tipo == "mensualidad":
+            self.nombre.setPlaceholderText("Por ejemplo: Mensualidad porteros")
         self.precio = CampoDinero(c.precio)
         self.descuentos = QCheckBox("Se le aplican becas y descuento por hermanos")
         self.descuentos.setChecked(c.aplica_descuentos)
@@ -562,18 +566,22 @@ class DialogoConcepto(Formulario):
         self.general = c.id is not None and c.id == ajustes.mensualidad_general_id(con)
         if self.general:
             self.activo.setEnabled(False)
-        self.tipo.currentIndexChanged.connect(self._segun_tipo)
+        self.tipo.currentIndexChanged.connect(self._cambio_tipo)
+        self._segun_tipo()
+
+    def _cambio_tipo(self) -> None:
+        self.descuentos.setChecked(self.tipo.currentData() == "mensualidad")      # como la general; se puede quitar
         self._segun_tipo()
 
     def _segun_tipo(self) -> None:
         mensualidad = self.tipo.currentData() == "mensualidad"
-        self.nota.setVisible(mensualidad)
-        self.nota.setText("Es la general: la pagan los jugadores que no tienen otra elegida. Cambiarla no altera las "
-                          "mensualidades ya generadas." if self.general else
+        fijo = not self.tipo.isEnabled()
+        self.nota.setVisible(mensualidad or fijo)
+        self.nota.setText("Es la general: la pagan los jugadores que no tienen otra elegida, por eso su tipo no "
+                          "cambia. Un precio nuevo no altera las mensualidades ya generadas." if self.general else
+                          "La inscripción es una sola: su tipo no cambia." if fijo else
                           "Para los jugadores que pagan otra cantidad: elígela en «Jugadores», al inscribirlos o "
                           "editarlos. Cambiar su precio no altera las mensualidades ya generadas.")
-        if self.original.id is None:
-            self.descuentos.setChecked(mensualidad)      # como la general; se puede quitar
 
     def guardar(self) -> None:
         c = replace(self.original, nombre=self.nombre.text(), tipo=self.tipo.currentData(), precio=self.precio.centavos(),
@@ -586,13 +594,14 @@ class PestanaConceptos(QWidget):
         super().__init__()
         self.con, self.sesion = con, sesion
         caja = caja_pestana(self)
-        caja.addWidget(etiqueta("Lo que se le puede cobrar a un jugador. Agrega aquí torneos, viajes u "
-                                "otros cargos. Si algunos pagan otra mensualidad, agrégala con su precio y elígela "
-                                "en los datos de cada jugador.", "ayuda"))
-        nuevo, editar = boton("Nuevo concepto", "primario"), boton("Editar")
+        caja.addWidget(etiqueta("Lo que se le puede cobrar a un jugador. Puede haber varias mensualidades, cada "
+                                "una con su nombre y su precio: agrégalas con «Nueva mensualidad» y elige la de cada "
+                                "jugador en «Jugadores», «Editar».", "ayuda"))
+        nuevo, mensualidad, editar = boton("Nuevo concepto", "primario"), boton("Nueva mensualidad"), boton("Editar")
         nuevo.clicked.connect(lambda: self._abrir(None))
+        mensualidad.clicked.connect(lambda: self._abrir(None, "mensualidad"))
         editar.clicked.connect(self._editar)
-        caja.addLayout(barra(nuevo, editar))
+        caja.addLayout(barra(nuevo, mensualidad, editar))
         self.tabla = tabla(["Concepto", "Tipo", "Precio", "Becas y hermanos", "Estado"])
         self.tabla.doubleClicked.connect(self._editar)
         caja.addWidget(self.tabla)
@@ -615,8 +624,8 @@ class PestanaConceptos(QWidget):
         if isinstance(c, ajustes.Concepto):
             self._abrir(c)
 
-    def _abrir(self, c: ajustes.Concepto | None) -> None:
-        if DialogoConcepto(self, self.con, self.sesion, c).exec():
+    def _abrir(self, c: ajustes.Concepto | None, tipo: str = "otro") -> None:
+        if DialogoConcepto(self, self.con, self.sesion, c, tipo).exec():
             self.cargar()
 
 

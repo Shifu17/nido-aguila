@@ -227,7 +227,7 @@ cambia en «Ajustes», pestaña «Documentos».</p>
 pasaron.</p>
 <h3>Jugadores que pagan otra mensualidad</h3>
 <ol>
-<li>En «Ajustes», pestaña «Conceptos», «Nuevo concepto»: elige el tipo «Mensualidad (otro precio)» y escribe cuánto es.</li>
+<li>En «Ajustes», pestaña «Conceptos», «Nueva mensualidad»: escribe su nombre y cuánto es. Puedes agregar las que necesites.</li>
 <li>En «Jugadores», elige al jugador, «Editar», y en «Mensualidad» escoge la suya. También se puede al inscribirlo.</li>
 </ol>
 <p>Lo hace un administrador. Vale para lo que se genere después: lo ya generado no cambia. Si es solo un descuento por
@@ -276,7 +276,7 @@ renglón.</li>
 <li>«Recargos»: días y cantidades por pago tardío, y desde qué mes se cobran.</li>
 <li>«Hermanos»: el descuento según cuántos hijos activos tiene el tutor.</li>
 <li>«Conceptos»: la <b>mensualidad</b> (cambiarla no altera lo ya generado), inscripción, uniformes, torneos y sus precios.
-Si algunos pagan otra cantidad: «Nuevo concepto», tipo «Mensualidad (otro precio)».</li>
+Si algunos pagan otra cantidad: «Nueva mensualidad». Si un concepto quedó con el tipo equivocado, se corrige con «Editar».</li>
 <li>«Documentos»: los papeles que se le piden a cada jugador.</li>
 <li>«Usuarios»: una cuenta por persona. El recibo y el corte dicen quién cobró.</li>
 <li>«Computadoras»: para cobrar y capturar en otra computadora del club al mismo tiempo. En esta (la principal)
@@ -296,6 +296,9 @@ casilla, elígela, presiona «Imprimir prueba» y luego «Guardar impresora». S
 cambios) y al cerrar.</li>
 <li>Conecta la <b>USB del club</b> por lo menos una vez a la semana: la copia se hace sola. Guárdala en un lugar
 seguro, porque lleva datos de menores.</li>
+<li>También queda guardado <b>uno de cada mes</b>, que no se borra: en «Ver», elige «De cada mes». Se guardan en esta
+computadora y en la USB del club, en la carpeta «Respaldos por mes».</li>
+<li>Para llevarte un respaldo a otra carpeta o a otra memoria, elígelo de la lista y presiona «Guardar copia en…».</li>
 <li>Para regresar a un respaldo, un administrador entra a «Respaldos» (en el grupo «Sistema» del menú) y presiona «Restaurar…».</li>
 <li>Al abrir, el programa busca si hay una versión nueva, la instala y se vuelve a abrir solo. Si llevas prisa,
 presiona «Entrar sin esperar»: se instala al cerrar el programa.</li>
@@ -424,6 +427,8 @@ FIGURAS: dict[str, tuple[Figura, ...]] = {
         "«Respaldar ahora» antes de hacer algo delicado.",
         "«Elegir USB…»: la USB del club. Cada vez que la conectes se copian solos.",
         "«Restaurar…»: regresa los datos a como estaban en el respaldo elegido.",
+        "«Ver»: los recientes o el de cada mes.",
+        "«Guardar copia en…»: lleva el respaldo elegido a otra carpeta o a una memoria.",
         "«Restablecer el sistema…»: borra todo y deja el programa como recién instalado.")),),
 }
 
